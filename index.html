@@ -1,0 +1,38 @@
+<!doctype html>
+<html lang="en" data-theme="light">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+    <meta name="theme-color" content="#0F0D0B" />
+    <link rel="icon" type="image/svg+xml" href="/icon.svg" />
+    <title>Dialed</title>
+    <script>
+      (function () {
+        var mode = 'system';
+        try {
+          var raw = localStorage.getItem('dialed:v1');
+          if (raw) {
+            var parsed = JSON.parse(raw);
+            var candidate = parsed && (parsed.theme || (parsed.settings && parsed.settings.theme));
+            if (candidate === 'light' || candidate === 'dark' || candidate === 'system') {
+              mode = candidate;
+            }
+          }
+        } catch (e) {
+          mode = 'system';
+        }
+        var resolved =
+          mode === 'system'
+            ? window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches
+              ? 'dark'
+              : 'light'
+            : mode;
+        document.documentElement.setAttribute('data-theme', resolved);
+      })();
+    </script>
+  </head>
+  <body>
+    <div id="root"></div>
+    <script type="module" src="/src/main.tsx"></script>
+  </body>
+</html>

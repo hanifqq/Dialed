@@ -1,0 +1,69 @@
+@import "tailwindcss";
+
+:root,
+[data-theme="light"] {
+  --canvas-base: #F4EFE8;
+  --glass-card-fill: rgba(255, 252, 248, 0.64);
+  --glass-sheet-fill: rgba(255, 252, 248, 0.82);
+  --specular-rim: rgba(255, 255, 255, 0.72);
+  --solid-fallback: #FFFFFF;
+  --ink-primary: #1A1816;
+  --ink-secondary: #5C544B;
+  --accent: #B85D14;
+  --accent-soft: rgba(184, 93, 20, 0.12);
+  --ambient-pool-1: #EEDBC6;
+  --ambient-pool-2: #F7E3CC;
+  --ambient-pool-3: #E5D2BC;
+  --supports-fallback-fill: rgba(255, 252, 248, 0.92);
+}
+
+[data-theme="dark"] {
+  --canvas-base: #0F0D0B;
+  --glass-card-fill: rgba(28, 24, 21, 0.58);
+  --glass-sheet-fill: rgba(24, 21, 18, 0.80);
+  --specular-rim: rgba(255, 244, 232, 0.22);
+  --solid-fallback: #1C1A18;
+  --ink-primary: #F4F1EC;
+  --ink-secondary: #B2AAA0;
+  --accent: #E58E3C;
+  --accent-soft: rgba(229, 142, 60, 0.16);
+  --ambient-pool-1: rgba(196, 112, 42, 0.18);
+  --ambient-pool-2: rgba(92, 54, 28, 0.22);
+  --ambient-pool-3: rgba(196, 112, 42, 0.12);
+  --supports-fallback-fill: rgba(24, 21, 19, 0.92);
+}
+
+[data-theme="brew"] {
+  --canvas-base: #080706;
+  --glass-card-fill: rgba(20, 18, 16, 0.72);
+  --glass-sheet-fill: rgba(18, 16, 14, 0.90);
+  --specular-rim: rgba(255, 244, 232, 0.18);
+  --solid-fallback: #141210;
+  --ink-primary: #FFFFFF;
+  --ink-secondary: #C0B8AE;
+  --accent: #F59E0B;
+  --accent-soft: rgba(245, 158, 11, 0.16);
+  --ambient-pool-1: rgba(245, 158, 11, 0.12);
+  --ambient-pool-2: rgba(92, 54, 28, 0.10);
+  --ambient-pool-3: transparent;
+  --supports-fallback-fill: rgba(20, 18, 16, 0.94);
+}
+
+:root {
+  --font-sans: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+  --font-mono: 'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+}
+
+body {
+  margin: 0;
+  background-color: var(--canvas-base);
+  color: var(--ink-primary);
+  font-family: var(--font-sans);
+  -webkit-font-smoothing: antialiased;
+  overflow-x: hidden;
+}
+
+.tabular-nums {
+  font-family: var(--font-mono);
+  font-variant-numeric: tabular-nums;
+}
