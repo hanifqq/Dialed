@@ -13,7 +13,10 @@
           var raw = localStorage.getItem('dialed:v1');
           if (raw) {
             var parsed = JSON.parse(raw);
-            var candidate = parsed && (parsed.theme || (parsed.settings && parsed.settings.theme));
+            var candidate =
+              parsed &&
+              ((parsed.preferences && parsed.preferences.theme) ||
+                (parsed.state && parsed.state.preferences && parsed.state.preferences.theme));
             if (candidate === 'light' || candidate === 'dark' || candidate === 'system') {
               mode = candidate;
             }

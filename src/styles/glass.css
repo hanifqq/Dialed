@@ -42,6 +42,7 @@
   padding: 1px;
   background: linear-gradient(135deg, var(--specular-rim), transparent 55%, rgba(255, 255, 255, 0.06));
   -webkit-mask: linear-gradient(#fff 0 0) content-box, linear-gradient(#fff 0 0);
+  mask: linear-gradient(#fff 0 0) content-box, linear-gradient(#fff 0 0);
   -webkit-mask-composite: xor;
   mask-composite: exclude;
   pointer-events: none;
@@ -61,7 +62,7 @@
   filter: url(#liquid-glass);
 }
 
-@supports not (backdrop-filter: blur(1px)) {
+@supports not ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
   .glass-card,
   .glass-sheet,
   .glass-pill {
@@ -84,12 +85,18 @@
 }
 
 @media (prefers-reduced-motion: reduce) {
-  *,
-  *::before,
-  *::after {
+  *:not([data-motion-tier="2"]):not([data-motion-tier="3"]),
+  *:not([data-motion-tier="2"]):not([data-motion-tier="3"])::before,
+  *:not([data-motion-tier="2"]):not([data-motion-tier="3"])::after {
     animation-duration: 0.01ms !important;
     animation-iteration-count: 1 !important;
     transition-duration: 0.01ms !important;
+  }
+
+  .motion-tier-2 {
+    transition-property: opacity;
+    transition-duration: 140ms;
+    transition-timing-function: ease;
   }
 
   .liquid-refract {
