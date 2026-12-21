@@ -1,0 +1,143 @@
+import { describe, expect, it } from 'vitest';
+import { getDefaultMethodRecipe } from '../defaults';
+import { calculateFilterBrew, formatDuration } from '../filterCalculator';
+
+describe('formatDuration', () => {
+  it('formats seconds as M:SS with zero-padded seconds', () => {
+    expect(formatDuration(45)).toBe('0:45');
+    expect(formatDuration(150)).toBe('2:30');
+    expect(formatDuration(0)).toBe('0:00');
+  });
+});
+
+describe('calculateFilterBrew', () => {
+  it('calculates Hot V60 default (17g, 1:15, 4p, pretty_numbers: false)', () => {
+    const recipe = getDefaultMethodRecipe('hot-v60');
+    const plan = calculateFilterBrew(recipe);
+
+    expect(plan.totalLiquidG).toBe(255);
+    expect(plan.hotWaterG).toBe(255);
+    expect(plan.serverIceG).toBe(0);
+    expect(plan.servingIceG).toBe(0);
+    expect(plan.steps.map((s) => ({ deltaG: s.deltaG, cumulativeG: s.cumulativeG }))).toEqual([
+      { deltaG: 51, cumulativeG: 51 },
+      { deltaG: 68, cumulativeG: 119 },
+      { deltaG: 68, cumulativeG: 187 },
+      { deltaG: 68, cumulativeG: 255 },
+    ]);
+    expect(plan.expectedDrawdownMinS).toBe(150);
+    expect(plan.expectedDrawdownMaxS).toBe(165);
+    expect(plan.drawdownDeltaS).toBe(0);
+    expect(plan.drawdownHint).toBeNull();
+  });
+
+  it('snaps Hot V60 cumulatives to 5g increments when pretty_numbers is true', () => {
+    const recipe = getDefaultMethodRecipe('hot-v60');
+    recipe.pretty_numbers = true;
+    const plan = calculateFilterBrew(recipe);
+
+    expect(Math.abs(plan.hotWaterG - 255) / 255).toBeLessThanOrEqual(0.02);
+    for (let i = 0; i < plan.steps.length; i += 1) {
+      expect(plan.steps[i].cumulativeG % 5).toBe(0);
+      if (i > 0) {
+        expect(plan.steps[i].cumulativeG).toBeGreaterThan(plan.steps[i - 1].cumulativeG);
+      }
+    }
+    const deltaSum = plan.steps.reduce((acc, s) => acc + s.deltaG, 0);
+    expect(deltaSum).toBe(plan.hotWaterG);
+    expect(plan.steps[plan.steps.length - 1].cumulativeG).toBe(plan.hotWaterG);
+  });
+
+  it('calculates Japanese Iced V60 default (20g, 1:13.5, 63/37, 3p, pretty_numbers: true)', () => {
+    const recipe = getDefaultMethodRecipe('japanese-iced-v60');
+    const plan = calculateFilterBrew(recipe);
+
+    expect(plan.totalLiquidG).toBe(270);
+    expect(plan.hotWaterG).toBe(170);
+    expect(plan.serverIceG).toBe(100);
+    expect(plan.servingIceG).toBe(100);
+    expect(plan.steps.map((s) => ({ deltaG: s.deltaG, cumulativeG: s.cumulativeG }))).toEqual([
+      { deltaG: 50, cumulativeG: 50 },
+      { deltaG: 60, cumulativeG: 110 },
+      { deltaG: 60, cumulativeG: 170 },
+    ]);
+  });
+
+  it('keeps tiny filter dose (10g, 1:10, 5p, pretty_numbers: true) strictly monotonic with >=5g steps', () => {
+    const recipe = getDefaultMethodRecipe('hot-v60');
+    recipe.dose_g = 10;
+    recipe.ratio = 10;
+    recipe.pour_count = 5;
+    recipe.pretty_numbers = true;
+    const plan = calculateFilterBrew(recipe);
+
+    expect(plan.hotWaterG).toBe(100);
+    expect(plan.steps).toHaveLength(5);
+    for (let i = 0; i < plan.steps.length; i += 1) {
+      expect(plan.steps[i].deltaG).toBeGreaterThanOrEqual(5);
+      if (i > 0) {
+        expect(plan.steps[i].cumulativeG).toBeGreaterThan(plan.steps[i - 1].cumulativeG);
+      }
+    }
+    expect(plan.steps[4].cumulativeG).toBe(100);
+    const deltaSum = plan.steps.reduce((acc, s) => acc + s.deltaG, 0);
+    expect(deltaSum).toBe(100);
+  });
+
+  it('updates step count, time windows, and base drawdown window when pour_count changes', () => {
+    const hot = getDefaultMethodRecipe('hot-v60');
+
+    hot.pour_count = 3;
+    const hot3 = calculateFilterBrew(hot);
+    expect(hot3.steps).toHaveLength(3);
+    expect(hot3.steps[2].endS).toBe(120);
+    expect(hot3.baseDrawdownMinS).toBe(135);
+    expect(hot3.baseDrawdownMaxS).toBe(155);
+
+    hot.pour_count = 5;
+    const hot5 = calculateFilterBrew(hot);
+    expect(hot5.steps).toHaveLength(5);
+    expect(hot5.steps[4].endS).toBe(145);
+    expect(hot5.baseDrawdownMinS).toBe(165);
+    expect(hot5.baseDrawdownMaxS).toBe(185);
+
+    const iced = getDefaultMethodRecipe('japanese-iced-v60');
+    iced.pour_count = 4;
+    const iced4 = calculateFilterBrew(iced);
+    expect(iced4.steps).toHaveLength(4);
+    expect(iced4.baseDrawdownMinS).toBe(135);
+    expect(iced4.baseDrawdownMaxS).toBe(150);
+  });
+
+  it('shifts drawdown window and formats hint on grind changes', () => {
+    const fine = getDefaultMethodRecipe('hot-v60');
+    fine.grind_microns = 560;
+    const finePlan = calculateFilterBrew(fine);
+    expect(finePlan.drawdownDeltaS).toBe(20);
+    expect(finePlan.expectedDrawdownMinS).toBe(170);
+    expect(finePlan.expectedDrawdownMaxS).toBe(185);
+    expect(finePlan.drawdownHint).toContain('slower');
+    expect(finePlan.drawdownHint).toContain('2:50');
+    expect(finePlan.drawdownHint).toContain('3:05');
+
+    const slight = getDefaultMethodRecipe('hot-v60');
+    slight.grind_microns = 640;
+    const slightPlan = calculateFilterBrew(slight);
+    expect(slightPlan.drawdownHint).toBeNull();
+
+    const veryCoarse = getDefaultMethodRecipe('hot-v60');
+    veryCoarse.grind_microns = 1200;
+    const coarsePlan = calculateFilterBrew(veryCoarse);
+    expect(coarsePlan.expectedDrawdownMinS).toBeGreaterThanOrEqual(90);
+    expect(coarsePlan.expectedDrawdownMaxS).toBeGreaterThanOrEqual(coarsePlan.expectedDrawdownMinS + 10);
+    expect(coarsePlan.drawdownHint).toContain('faster');
+  });
+
+  it('maps pour techniques from step index and note keywords', () => {
+    const recipe = getDefaultMethodRecipe('hot-v60');
+    const plan = calculateFilterBrew(recipe);
+    expect(plan.steps[0].technique).toBe('bloom');
+    expect(plan.steps[1].technique).toBe('concentric');
+    expect(plan.steps[3].technique).toBe('swirl');
+  });
+});
