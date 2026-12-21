@@ -120,6 +120,19 @@ function clampShotCount(shotCount: ShotCount, allowed: ShotCount[]): ShotCount {
   return shotCount < allowed[0] ? allowed[0] : allowed[allowed.length - 1];
 }
 
+function getRecommendedCupSize(totalVolumeMl: number, allowedCupSizes: CupSizeOz[]): CupSizeOz {
+  const rawCup: CupSizeOz =
+    totalVolumeMl <= TARGET_FILL_ML[8]
+      ? 8
+      : totalVolumeMl <= TARGET_FILL_ML[12]
+        ? 12
+        : 16;
+  if (allowedCupSizes.includes(rawCup)) return rawCup;
+  return rawCup < allowedCupSizes[0]
+    ? allowedCupSizes[0]
+    : allowedCupSizes[allowedCupSizes.length - 1];
+}
+
 function getCupLabel(totalVolumeMl: number): string {
   if (totalVolumeMl <= TARGET_FILL_ML[8]) return 'Fits 8 oz';
   if (totalVolumeMl <= TARGET_FILL_ML[12]) return 'Fits 12 oz';
@@ -130,29 +143,34 @@ function getCupLabel(totalVolumeMl: number): string {
 export function calculateDrinkBuild(recipe: DrinkRecipeConfig): DrinkBuildResult {
   const bounds = DRINK_RATIO_BOUNDS[recipe.id];
   const effectiveRatio = recipe.ratio_override ?? bounds.defaultRatio;
+  const mode = recipe.available_modes.includes(recipe.mode)
+    ? recipe.mode
+    : recipe.available_modes[0];
   const cupSize: CupSizeOz = bounds.allowedCupSizes.includes(recipe.cup_size_oz)
     ? recipe.cup_size_oz
     : bounds.allowedCupSizes[0];
-  const cupCapacityMl = CUP_CAPACITY_ML[cupSize];
-  const targetFillMl = TARGET_FILL_ML[cupSize];
 
   const isFullCupLock = recipe.lock_mode === 'cup' && !bounds.smallFormat;
   const shotCount = isFullCupLock
     ? CUP_TO_SHOT_COUNT[cupSize]
     : clampShotCount(recipe.shot_count, bounds.allowedShotCounts);
 
-  const iceG = recipe.mode === 'iced' ? ANCHORED_ICE_G[shotCount] : 0;
-  const syrupG = recipe.id === 'iced-shaken-espresso' ? 6 * shotCount : 0;
+  const iceG = mode === 'iced' ? ANCHORED_ICE_G[shotCount] : 0;
 
   let espressoG: number;
   let waterG = 0;
   let milkG = 0;
   let foamG = 0;
+  let syrupG = 0;
 
   if (isFullCupLock) {
-    const remainingLiquidMl = Math.max(0, targetFillMl - iceG - syrupG);
-    espressoG = Math.round(remainingLiquidMl / (1 + effectiveRatio));
-    const secondaryLiquidG = Math.max(0, remainingLiquidMl - espressoG);
+    const lockedTargetFillMl = TARGET_FILL_ML[cupSize];
+    const syrupRatio =
+      recipe.id === 'iced-shaken-espresso' ? 6 / recipe.espresso_per_shot_g : 0;
+    const nonIceMl = Math.max(0, lockedTargetFillMl - iceG);
+    espressoG = Math.round(nonIceMl / (1 + syrupRatio + effectiveRatio));
+    syrupG = Math.round(espressoG * syrupRatio);
+    const secondaryLiquidG = Math.max(0, nonIceMl - espressoG - syrupG);
     if (recipe.id === 'americano') {
       waterG = secondaryLiquidG;
     } else {
@@ -160,6 +178,7 @@ export function calculateDrinkBuild(recipe: DrinkRecipeConfig): DrinkBuildResult
     }
   } else {
     espressoG = shotCount * recipe.espresso_per_shot_g;
+    syrupG = recipe.id === 'iced-shaken-espresso' ? 6 * shotCount : 0;
     const secondaryLiquidG = Math.round(espressoG * effectiveRatio);
     if (recipe.id === 'americano') {
       waterG = secondaryLiquidG;
@@ -180,11 +199,18 @@ export function calculateDrinkBuild(recipe: DrinkRecipeConfig): DrinkBuildResult
     syrup: syrupG,
   };
 
-  const templateLayers = recipe.layers[recipe.mode] ?? [];
+  const templateLayers = recipe.layers[mode] ?? [];
   const totalVolumeMl = templateLayers.reduce(
     (sum, layer) => sum + amountsByIngredient[layer.ingredient],
     0,
   );
+
+  const effectiveCupSize =
+    recipe.lock_mode === 'shots'
+      ? getRecommendedCupSize(totalVolumeMl, bounds.allowedCupSizes)
+      : cupSize;
+  const cupCapacityMl = CUP_CAPACITY_ML[effectiveCupSize];
+  const targetFillMl = TARGET_FILL_ML[effectiveCupSize];
 
   let cumulativeG = 0;
   const layers: ComputedDrinkLayer[] = templateLayers.map((layer) => {

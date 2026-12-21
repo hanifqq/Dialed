@@ -101,4 +101,83 @@ describe('drinkCalculator', () => {
     expect(build.espressoG).toBe(36);
     expect(milkLayer?.amountG).toBe(137);
   });
+
+  it('splits cappuccino milk 50/50 into steamed milk and foam with 45% fill at 2 shots', () => {
+    const recipe = getDefaultDrinkRecipe('cappuccino');
+    const build = calculateDrinkBuild(recipe);
+
+    expect(build.espressoG).toBe(36);
+    expect(build.totalVolumeMl).toBe(108);
+    expect(build.cupFillPct).toBe(45);
+    expect(build.layers.map((l) => ({ ingredient: l.ingredient, amountG: l.amountG }))).toEqual([
+      { ingredient: 'espresso', amountG: 36 },
+      { ingredient: 'milk', amountG: 36 },
+      { ingredient: 'foam', amountG: 36 },
+    ]);
+  });
+
+  it('computes flat-white 48% fill at 2 shots', () => {
+    const recipe = getDefaultDrinkRecipe('flat-white');
+    const build = calculateDrinkBuild(recipe);
+
+    expect(build.espressoG).toBe(36);
+    expect(build.totalVolumeMl).toBe(115);
+    expect(build.cupFillPct).toBe(48);
+  });
+
+  it('scales iced-shaken-espresso syrup and milk proportionally in Cup Lock at 8 oz and 12 oz', () => {
+    const base = {
+      ...getDefaultDrinkRecipe('iced-shaken-espresso'),
+      lock_mode: 'cup' as const,
+    };
+
+    const build8 = calculateDrinkBuild({ ...base, cup_size_oz: 8 });
+    expect(build8.targetFillMl).toBe(204);
+    expect(build8.totalVolumeMl).toBe(204);
+    expect(build8.layers.map((l) => ({ ingredient: l.ingredient, amountG: l.amountG }))).toEqual([
+      { ingredient: 'espresso', amountG: 56 },
+      { ingredient: 'syrup', amountG: 19 },
+      { ingredient: 'ice', amountG: 60 },
+      { ingredient: 'milk', amountG: 69 },
+    ]);
+
+    const build12 = calculateDrinkBuild({ ...base, cup_size_oz: 12 });
+    expect(build12.targetFillMl).toBe(302);
+    expect(build12.totalVolumeMl).toBe(302);
+    expect(build12.layers.map((l) => ({ ingredient: l.ingredient, amountG: l.amountG }))).toEqual([
+      { ingredient: 'espresso', amountG: 78 },
+      { ingredient: 'syrup', amountG: 26 },
+      { ingredient: 'ice', amountG: 100 },
+      { ingredient: 'milk', amountG: 98 },
+    ]);
+  });
+
+  it('aligns cupCapacityMl and cupFillPct with recommended cup in Shot Lock', () => {
+    const recipe = {
+      ...getDefaultDrinkRecipe('americano'),
+      mode: 'hot' as const,
+      lock_mode: 'shots' as const,
+      shot_count: 4 as const,
+      cup_size_oz: 12 as const,
+    };
+
+    const build = calculateDrinkBuild(recipe);
+
+    expect(build.totalVolumeMl).toBe(396);
+    expect(build.cupCapacityMl).toBe(473);
+    expect(build.cupFillPct).toBe(84);
+    expect(build.cupLabel).toBe('Fits 16 oz');
+  });
+
+  it('guards invalid mode on single-mode drinks by falling back to available_modes[0]', () => {
+    const recipe = {
+      ...getDefaultDrinkRecipe('cortado'),
+      mode: 'iced' as const,
+    };
+
+    const build = calculateDrinkBuild(recipe);
+
+    expect(build.totalVolumeMl).toBe(72);
+    expect(build.layers.map((l) => l.ingredient)).toEqual(['espresso', 'milk']);
+  });
 });
