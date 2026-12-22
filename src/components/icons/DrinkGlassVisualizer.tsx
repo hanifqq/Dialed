@@ -49,6 +49,7 @@ export function DrinkGlassVisualizer({
   const roundedFillPct = Math.max(0, Math.round(cupFillPct));
   const fillFraction = Math.max(0, Math.min(1, cupFillPct / 100));
 
+  const iceBands: { id: string; centerY: number; opacity: number }[] = [];
   let runningBottomFraction = 0;
 
   return (
@@ -72,10 +73,19 @@ export function DrinkGlassVisualizer({
         {layers.map((layer) => {
           const layerFraction = Math.max(0, Math.min(1, layer.proportion * fillFraction));
           const bottomOffsetPx = runningBottomFraction * GLASS_INNER_HEIGHT;
+          const bandHeightPx = layerFraction * GLASS_INNER_HEIGHT;
           runningBottomFraction += layerFraction;
 
           const checkedState = isLayerChecked(layer.id, checkedIds);
           const targetOpacity = checkedState === null ? 0.94 : checkedState ? 1 : 0.42;
+
+          if (layer.ingredient === 'ice' && layerFraction > 0) {
+            iceBands.push({
+              id: layer.id,
+              centerY: GLASS_BOTTOM_Y - bottomOffsetPx - bandHeightPx / 2,
+              opacity: targetOpacity,
+            });
+          }
 
           return (
             <motion.g
@@ -103,16 +113,33 @@ export function DrinkGlassVisualizer({
                 height={GLASS_INNER_HEIGHT}
                 fill={INGREDIENT_COLORS[layer.ingredient]}
               />
-              {layer.ingredient === 'ice' && (
-                <g stroke="rgba(255, 255, 255, 0.72)" strokeWidth={1.5} fill="none">
-                  <rect x="40" y="64" width="24" height="24" rx="3" transform="rotate(-10 52 76)" />
-                  <rect x="74" y="72" width="22" height="22" rx="3" transform="rotate(14 85 83)" />
-                  <rect x="56" y="114" width="24" height="24" rx="3" transform="rotate(7 68 126)" />
-                </g>
-              )}
             </motion.g>
           );
         })}
+
+        {iceBands.map((band) => (
+          <motion.g
+            key={`${band.id}-facets`}
+            data-ice-facets="true"
+            initial={false}
+            animate={{
+              y: band.centerY,
+              opacity: band.opacity,
+            }}
+            transition={
+              reduced
+                ? { duration: 0.14, ease: 'easeOut' }
+                : { type: 'spring', stiffness: 280, damping: 28 }
+            }
+            stroke="rgba(255, 255, 255, 0.78)"
+            strokeWidth={1.5}
+            fill="none"
+          >
+            <rect x={42} y={-9} width={14} height={14} rx={2.5} transform="rotate(-10 49 -2)" />
+            <rect x={76} y={-10} width={14} height={14} rx={2.5} transform="rotate(14 83 -3)" />
+            <rect x={59} y={-2} width={13} height={13} rx={2.5} transform="rotate(6 65.5 4.5)" />
+          </motion.g>
+        ))}
       </g>
 
       <line

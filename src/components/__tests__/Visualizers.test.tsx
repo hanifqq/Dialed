@@ -122,9 +122,13 @@ describe('Visualizers and UI primitives', () => {
     );
 
     const activeTab = screen.getByRole('tab', { name: '4p' });
+    const firstTab = screen.getByRole('tab', { name: '3p' });
     const targetTab = screen.getByRole('tab', { name: '5p' });
     expect(activeTab).toHaveAttribute('aria-selected', 'true');
+    expect(activeTab).toHaveAttribute('tabindex', '0');
+    expect(firstTab).toHaveAttribute('tabindex', '-1');
     expect(targetTab).toHaveAttribute('aria-selected', 'false');
+    expect(targetTab).toHaveAttribute('tabindex', '-1');
 
     fireEvent.click(targetTab);
     expect(handleChange).toHaveBeenCalledTimes(1);
@@ -190,5 +194,67 @@ describe('Visualizers and UI primitives', () => {
 
     fireEvent.click(screen.getByRole('button', { name: /Hot V60/i }));
     expect(onClick).toHaveBeenCalledTimes(1);
+  });
+
+  test('DrinkGlassVisualizer keeps ice cube facets un-squashed outside the scaleY liquid group', () => {
+    const icedLayers: ComputedDrinkLayer[] = [
+      {
+        id: 'ice',
+        label: 'Ice',
+        ingredient: 'ice',
+        amountG: 100,
+        cumulativeG: 100,
+        proportion: 0.4,
+        note: 'Add ice first',
+      },
+      {
+        id: 'espresso',
+        label: 'Espresso',
+        ingredient: 'espresso',
+        amountG: 36,
+        cumulativeG: 136,
+        proportion: 0.6,
+        note: 'Pour over milk',
+      },
+    ];
+
+    const { container } = render(
+      <DrinkGlassVisualizer layers={icedLayers} cupFillPct={75} mode="iced" />,
+    );
+
+    const iceBand = container.querySelector('[data-ingredient="ice"]');
+    const iceFacets = container.querySelector('[data-ice-facets="true"]') as SVGElement | null;
+    expect(iceBand).not.toBeNull();
+    expect(iceFacets).not.toBeNull();
+    expect(iceBand?.contains(iceFacets as Node)).toBe(false);
+    expect(iceFacets?.style.transform ?? '').not.toContain('scaleY');
+    expect((iceBand as SVGElement).style.transform).toContain('scaleY');
+    expect(iceFacets?.querySelectorAll('rect').length).toBeGreaterThanOrEqual(3);
+  });
+
+  test('GlassSheet keeps focus on child input across parent re-renders with fresh inline onClose and traps Tab', () => {
+    const { rerender } = render(
+      <GlassSheet open title="Adjust Dose" onClose={() => {}}>
+        <input aria-label="Dose slider" type="range" min={10} max={60} defaultValue={18} />
+      </GlassSheet>,
+    );
+
+    const slider = screen.getByLabelText('Dose slider');
+    const closeBtn = screen.getByRole('button', { name: 'Close' });
+    slider.focus();
+    expect(document.activeElement).toBe(slider);
+
+    rerender(
+      <GlassSheet open title="Adjust Dose" onClose={() => {}}>
+        <input aria-label="Dose slider" type="range" min={10} max={60} defaultValue={19} />
+      </GlassSheet>,
+    );
+    expect(document.activeElement).toBe(slider);
+
+    fireEvent.keyDown(window, { key: 'Tab' });
+    expect(document.activeElement).toBe(closeBtn);
+
+    fireEvent.keyDown(window, { key: 'Tab', shiftKey: true });
+    expect(document.activeElement).toBe(slider);
   });
 });

@@ -71,6 +71,7 @@ export function SegmentedPill<T extends string>({
             type="button"
             role="tab"
             aria-selected={isSelected}
+            tabIndex={isSelected ? 0 : -1}
             disabled={option.disabled}
             onClick={() => {
               if (!option.disabled && option.value !== value) {
