@@ -1,9 +1,117 @@
+import { useEffect, useState } from 'react';
+import { HashRouter, Navigate, Route, Routes } from 'react-router-dom';
+import { UndoToast } from './components/ui/UndoToast';
+import { BrewHomePage } from './features/brew/BrewHomePage';
+import { RecipeCheatsheetPage } from './features/brew/RecipeCheatsheetPage';
+import { DrinkDetailPage } from './features/mix/DrinkDetailPage';
+import { MixHomePage } from './features/mix/MixHomePage';
+import { ScienceSourcesModal } from './features/settings/ScienceSourcesModal';
+import { SettingsSheet } from './features/settings/SettingsSheet';
+import { EspressoBrewModePage } from './features/timer/EspressoBrewModePage';
+import { FilterBrewModePage } from './features/timer/FilterBrewModePage';
+import {
+  TroubleshootSheet,
+  type TroubleshootTarget,
+} from './features/troubleshoot/TroubleshootSheet';
+import { useDialedStore } from './store/useDialedStore';
+
 export default function App() {
+  const theme = useDialedStore((s) => s.preferences.theme);
+  const undoToast = useDialedStore((s) => s.undoToast);
+  const undoLastTroubleshoot = useDialedStore((s) => s.undoLastTroubleshoot);
+  const clearUndoToast = useDialedStore((s) => s.clearUndoToast);
+
+  const [settingsOpen, setSettingsOpen] = useState(false);
+  const [scienceOpen, setScienceOpen] = useState(false);
+  const [troubleshootTarget, setTroubleshootTarget] = useState<TroubleshootTarget>(null);
+
+  useEffect(() => {
+    const root = document.documentElement;
+    if (theme !== 'system') {
+      root.dataset.theme = theme;
+      return;
+    }
+
+    const mq =
+      typeof window !== 'undefined' && typeof window.matchMedia === 'function'
+        ? window.matchMedia('(prefers-color-scheme: dark)')
+        : null;
+
+    const applySystemTheme = (event?: MediaQueryListEvent) => {
+      const isDark = event ? event.matches : Boolean(mq?.matches);
+      root.dataset.theme = isDark ? 'dark' : 'light';
+    };
+
+    applySystemTheme();
+    if (!mq) return;
+
+    mq.addEventListener('change', applySystemTheme);
+    return () => {
+      mq.removeEventListener('change', applySystemTheme);
+    };
+  }, [theme]);
+
   return (
-    <main className="min-h-dvh px-4 py-6">
-      <div className="glass-card mx-auto max-w-md rounded-2xl p-6">
-        <h1 className="text-xl font-semibold tracking-tight">Dialed</h1>
-      </div>
-    </main>
+    <HashRouter>
+      <Routes>
+        <Route path="/" element={<BrewHomePage onOpenSettings={() => setSettingsOpen(true)} />} />
+        <Route
+          path="/brew/:methodId"
+          element={
+            <RecipeCheatsheetPage
+              onOpenTroubleshoot={(id) => setTroubleshootTarget({ type: 'method', id })}
+            />
+          }
+        />
+        <Route
+          path="/brew/espresso/timer"
+          element={
+            <EspressoBrewModePage
+              onOpenTroubleshoot={(id) => setTroubleshootTarget({ type: 'method', id })}
+            />
+          }
+        />
+        <Route
+          path="/brew/:methodId/timer"
+          element={
+            <FilterBrewModePage
+              onOpenTroubleshoot={(id) => setTroubleshootTarget({ type: 'method', id })}
+            />
+          }
+        />
+        <Route path="/mix" element={<MixHomePage onOpenSettings={() => setSettingsOpen(true)} />} />
+        <Route
+          path="/mix/:drinkId"
+          element={
+            <DrinkDetailPage
+              onOpenTroubleshoot={(id) => setTroubleshootTarget({ type: 'drink', id })}
+            />
+          }
+        />
+        <Route path="*" element={<Navigate to="/" replace />} />
+      </Routes>
+
+      <TroubleshootSheet
+        target={troubleshootTarget}
+        onClose={() => setTroubleshootTarget(null)}
+      />
+
+      <SettingsSheet
+        open={settingsOpen}
+        onClose={() => setSettingsOpen(false)}
+        onOpenScience={() => {
+          setSettingsOpen(false);
+          setScienceOpen(true);
+        }}
+      />
+
+      <ScienceSourcesModal open={scienceOpen} onClose={() => setScienceOpen(false)} />
+
+      <UndoToast
+        toast={undoToast}
+        onUndo={undoLastTroubleshoot}
+        onDismiss={clearUndoToast}
+      />
+    </HashRouter>
   );
 }
