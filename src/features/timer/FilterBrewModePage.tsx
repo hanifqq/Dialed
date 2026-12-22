@@ -54,7 +54,13 @@ export function FilterBrewModePage({ onOpenTroubleshoot }: FilterBrewModePagePro
   const updatePreferences = useDialedStore((s) => s.updatePreferences);
 
   const [confirmRestart, setConfirmRestart] = useState(false);
-  const [recordedTimeS, setRecordedTimeS] = useState<number | null>(null);
+  const [finishedSummary, setFinishedSummary] = useState<{
+    recordedS: number;
+    expectedMinS: number;
+    expectedMaxS: number;
+    baseMinS: number;
+    baseMaxS: number;
+  } | null>(null);
 
   const recipe = methodState?.recipe as FilterRecipeConfig | undefined;
   const plan = useMemo(() => (recipe ? calculateFilterBrew(recipe) : null), [recipe]);
@@ -107,13 +113,16 @@ export function FilterBrewModePage({ onOpenTroubleshoot }: FilterBrewModePagePro
 
   useEffect(() => {
     setConfirmRestart(false);
-    setRecordedTimeS(null);
+    setFinishedSummary(null);
     resetTimer();
   }, [methodId, resetTimer]);
 
   if (!validMethodId || !recipe || !plan) {
     return (
-      <div data-theme="brew" className="min-h-dvh bg-[var(--canvas-base)] text-[var(--ink-primary)]">
+      <div
+        data-theme="brew"
+        className="isolate min-h-dvh bg-[var(--canvas-base)] text-[var(--ink-primary)]"
+      >
         <AppShell
           brewMode
           title="Method Not Found"
@@ -135,7 +144,7 @@ export function FilterBrewModePage({ onOpenTroubleshoot }: FilterBrewModePagePro
             <button
               type="button"
               onClick={() => navigate('/')}
-              className="mt-3 min-h-[44px] rounded-xl bg-[var(--accent)] px-4 text-sm font-semibold text-[#080706]"
+              className="mt-3 min-h-[44px] rounded-xl bg-[var(--accent)] px-4 text-sm font-semibold text-[#080706] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--accent)]"
             >
               Back to Brew Home
             </button>
@@ -193,7 +202,7 @@ export function FilterBrewModePage({ onOpenTroubleshoot }: FilterBrewModePagePro
   const handleStart = () => {
     audio.unlock();
     setConfirmRestart(false);
-    setRecordedTimeS(null);
+    setFinishedSummary(null);
     timer.start();
   };
 
@@ -208,7 +217,7 @@ export function FilterBrewModePage({ onOpenTroubleshoot }: FilterBrewModePagePro
 
   const handleConfirmRestart = () => {
     setConfirmRestart(false);
-    setRecordedTimeS(null);
+    setFinishedSummary(null);
     timer.restart();
   };
 
@@ -216,13 +225,19 @@ export function FilterBrewModePage({ onOpenTroubleshoot }: FilterBrewModePagePro
     const finalMs = timer.finish();
     const recordedS = Math.round(finalMs / 1000);
     setConfirmRestart(false);
-    setRecordedTimeS(recordedS);
+    setFinishedSummary({
+      recordedS,
+      expectedMinS: plan.expectedDrawdownMinS,
+      expectedMaxS: plan.expectedDrawdownMaxS,
+      baseMinS: plan.baseDrawdownMinS,
+      baseMaxS: plan.baseDrawdownMaxS,
+    });
     recordBrewTime(validMethodId, recordedS);
   };
 
   const handleBrewAgain = () => {
     setConfirmRestart(false);
-    setRecordedTimeS(null);
+    setFinishedSummary(null);
     timer.restart();
   };
 
@@ -234,15 +249,18 @@ export function FilterBrewModePage({ onOpenTroubleshoot }: FilterBrewModePagePro
         ? 'Rinse filter over sink or bowl. Keep server empty and cool.'
         : null;
 
-  const effectiveRecordedS = recordedTimeS ?? Math.round(timer.elapsedMs / 1000);
-  const brewBadge = evaluateBrewStatus(
-    effectiveRecordedS,
-    plan.expectedDrawdownMinS,
-    plan.expectedDrawdownMaxS,
-  );
+  const effectiveRecordedS = finishedSummary?.recordedS ?? Math.round(timer.elapsedMs / 1000);
+  const summaryMinS = finishedSummary?.expectedMinS ?? plan.expectedDrawdownMinS;
+  const summaryMaxS = finishedSummary?.expectedMaxS ?? plan.expectedDrawdownMaxS;
+  const summaryBaseMinS = finishedSummary?.baseMinS ?? plan.baseDrawdownMinS;
+  const summaryBaseMaxS = finishedSummary?.baseMaxS ?? plan.baseDrawdownMaxS;
+  const brewBadge = evaluateBrewStatus(effectiveRecordedS, summaryMinS, summaryMaxS);
 
   return (
-    <div data-theme="brew" className="min-h-dvh bg-[var(--canvas-base)] text-[var(--ink-primary)]">
+    <div
+      data-theme="brew"
+      className="isolate min-h-dvh bg-[var(--canvas-base)] text-[var(--ink-primary)]"
+    >
       <AppShell
         brewMode
         title={headerTitle}
@@ -290,8 +308,14 @@ export function FilterBrewModePage({ onOpenTroubleshoot }: FilterBrewModePagePro
                     <div className="tabular-nums mt-0.5 text-lg font-semibold text-white">
                       {grinderSetting.shortLabel}
                     </div>
-                    <div className="tabular-nums text-xs text-[var(--ink-secondary)]">
-                      {recipe.grind_microns} µm
+                    <div className="mt-0.5 flex flex-wrap items-center gap-x-1.5 gap-y-0.5 text-xs text-[var(--ink-secondary)]">
+                      <span className="tabular-nums">{recipe.grind_microns} µm</span>
+                      {grinderSetting.atLimit !== null && (
+                        <span className="inline-flex items-center gap-0.5 font-medium text-white">
+                          <WarningIcon size={12} />
+                          At grinder limit
+                        </span>
+                      )}
                     </div>
                   </div>
                   <div>
@@ -572,15 +596,13 @@ export function FilterBrewModePage({ onOpenTroubleshoot }: FilterBrewModePagePro
                     <div className="flex items-center justify-between text-sm">
                       <span className="text-[var(--ink-secondary)]">Expected drawdown</span>
                       <span className="tabular-nums font-semibold text-white">
-                        {formatDuration(plan.expectedDrawdownMinS)}–
-                        {formatDuration(plan.expectedDrawdownMaxS)}
+                        {formatDuration(summaryMinS)}–{formatDuration(summaryMaxS)}
                       </span>
                     </div>
                     <div className="flex items-center justify-between text-xs text-[var(--ink-secondary)]">
                       <span>Template baseline</span>
                       <span className="tabular-nums">
-                        {formatDuration(plan.baseDrawdownMinS)}–
-                        {formatDuration(plan.baseDrawdownMaxS)}
+                        {formatDuration(summaryBaseMinS)}–{formatDuration(summaryBaseMaxS)}
                       </span>
                     </div>
                   </div>

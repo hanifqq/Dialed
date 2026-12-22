@@ -107,10 +107,12 @@ describe('FilterBrewModePage & EspressoBrewModePage (Task 9)', () => {
 
     const filterRender = renderTimerRoute('/brew/hot-v60/timer');
     expect(filterRender.container.firstElementChild).toHaveAttribute('data-theme', 'brew');
+    expect(filterRender.container.firstElementChild).toHaveClass('isolate');
     filterRender.unmount();
 
     const espressoRender = renderTimerRoute('/brew/espresso/timer');
     expect(espressoRender.container.firstElementChild).toHaveAttribute('data-theme', 'brew');
+    expect(espressoRender.container.firstElementChild).toHaveClass('isolate');
   });
 
   test('Japanese Iced V60 pre-start banner swaps exact copy between ice_first and ice_last', () => {
@@ -277,6 +279,16 @@ describe('FilterBrewModePage & EspressoBrewModePage (Task 9)', () => {
     fireEvent.click(screen.getByRole('button', { name: /Finish Brew/i }));
     expect(screen.getByText('Slow')).toBeInTheDocument();
 
+    // Verify summary badge preserves snapshotted drawdown window even if recipe changes afterward.
+    const hotRecipe = useDialedStore.getState().methods['hot-v60'].recipe;
+    useDialedStore.getState().updateMethodRecipe('hot-v60', { ...hotRecipe, grind_microns: 455 });
+    expect(screen.getByText('Slow')).toBeInTheDocument();
+
     unmount();
+
+    useDialedStore.getState().updatePreferences({ grinder_id: 'niche-zero' });
+    useDialedStore.getState().updateMethodRecipe('hot-v60', { ...hotRecipe, grind_microns: 900 });
+    renderTimerRoute('/brew/hot-v60/timer');
+    expect(screen.getByText(/At grinder limit/i)).toBeInTheDocument();
   });
 });

@@ -48,7 +48,11 @@ export function EspressoBrewModePage({ onOpenTroubleshoot }: EspressoBrewModePag
   const updatePreferences = useDialedStore((s) => s.updatePreferences);
 
   const [confirmRestart, setConfirmRestart] = useState(false);
-  const [recordedTimeS, setRecordedTimeS] = useState<number | null>(null);
+  const [finishedSummary, setFinishedSummary] = useState<{
+    recordedS: number;
+    windowMinS: number;
+    windowMaxS: number;
+  } | null>(null);
 
   const { recipe } = espressoState;
   const shotCalc = useMemo(() => calculateEspressoShot(recipe), [recipe]);
@@ -116,7 +120,7 @@ export function EspressoBrewModePage({ onOpenTroubleshoot }: EspressoBrewModePag
   const handleStartShot = () => {
     audio.unlock();
     setConfirmRestart(false);
-    setRecordedTimeS(null);
+    setFinishedSummary(null);
     timer.start();
   };
 
@@ -131,7 +135,7 @@ export function EspressoBrewModePage({ onOpenTroubleshoot }: EspressoBrewModePag
 
   const handleConfirmRestart = () => {
     setConfirmRestart(false);
-    setRecordedTimeS(null);
+    setFinishedSummary(null);
     timer.restart();
   };
 
@@ -139,25 +143,35 @@ export function EspressoBrewModePage({ onOpenTroubleshoot }: EspressoBrewModePag
     const finalMs = timer.finish();
     const recordedS = Math.round((finalMs / 1000) * 10) / 10;
     setConfirmRestart(false);
-    setRecordedTimeS(recordedS);
+    setFinishedSummary({
+      recordedS,
+      windowMinS: shotCalc.targetWindowMinS,
+      windowMaxS: shotCalc.targetWindowMaxS,
+    });
     recordBrewTime('espresso', recordedS);
   };
 
   const handlePullAgain = () => {
     setConfirmRestart(false);
-    setRecordedTimeS(null);
+    setFinishedSummary(null);
     timer.restart();
   };
 
-  const effectiveRecordedS = recordedTimeS ?? Math.round((timer.elapsedMs / 1000) * 10) / 10;
+  const effectiveRecordedS =
+    finishedSummary?.recordedS ?? Math.round((timer.elapsedMs / 1000) * 10) / 10;
+  const summaryWindowMinS = finishedSummary?.windowMinS ?? shotCalc.targetWindowMinS;
+  const summaryWindowMaxS = finishedSummary?.windowMaxS ?? shotCalc.targetWindowMaxS;
   const shotBadge = evaluateShotStatus(
     effectiveRecordedS,
-    shotCalc.targetWindowMinS,
-    shotCalc.targetWindowMaxS,
+    summaryWindowMinS,
+    summaryWindowMaxS,
   );
 
   return (
-    <div data-theme="brew" className="min-h-dvh bg-[var(--canvas-base)] text-[var(--ink-primary)]">
+    <div
+      data-theme="brew"
+      className="isolate min-h-dvh bg-[var(--canvas-base)] text-[var(--ink-primary)]"
+    >
       <AppShell
         brewMode
         title="Espresso"
@@ -210,8 +224,14 @@ export function EspressoBrewModePage({ onOpenTroubleshoot }: EspressoBrewModePag
                   <div className="tabular-nums mt-0.5 text-xl font-semibold text-white">
                     {grinderSetting.shortLabel}
                   </div>
-                  <div className="tabular-nums text-xs text-[var(--ink-secondary)]">
-                    {recipe.grind_microns} µm
+                  <div className="mt-0.5 flex flex-wrap items-center gap-x-1.5 gap-y-0.5 text-xs text-[var(--ink-secondary)]">
+                    <span className="tabular-nums">{recipe.grind_microns} µm</span>
+                    {grinderSetting.atLimit !== null && (
+                      <span className="inline-flex items-center gap-0.5 font-medium text-white">
+                        <WarningIcon size={12} />
+                        At grinder limit
+                      </span>
+                    )}
                   </div>
                 </div>
               </div>
@@ -406,7 +426,7 @@ export function EspressoBrewModePage({ onOpenTroubleshoot }: EspressoBrewModePag
                   <div>
                     <div className="text-xs text-[var(--ink-secondary)]">Target Window</div>
                     <div className="tabular-nums mt-0.5 text-base font-semibold text-white">
-                      {shotCalc.targetWindowMinS}–{shotCalc.targetWindowMaxS}s
+                      {summaryWindowMinS}–{summaryWindowMaxS}s
                     </div>
                   </div>
                   <div>
