@@ -47,7 +47,6 @@ export interface TroubleshootSymptom {
 interface SymptomSpec {
   id: string;
   title: string;
-  notePrefix: string;
   diagnosis: string;
   scienceNote: string;
   citation: string;
@@ -83,7 +82,6 @@ const HOT_V60_SYMPTOMS: readonly SymptomSpec[] = [
   {
     id: 'hot-v60-too-sour',
     title: 'Too Sour / Acidic',
-    notePrefix: 'Too sour',
     diagnosis: 'Under-extracted',
     scienceNote:
       'Low extraction yield leaves sour acids dominant; finer grinds or warmer water accelerate dissolution.',
@@ -97,7 +95,6 @@ const HOT_V60_SYMPTOMS: readonly SymptomSpec[] = [
   {
     id: 'hot-v60-too-bitter',
     title: 'Too Bitter / Astringent',
-    notePrefix: 'Too bitter',
     diagnosis: 'Over-extracted',
     scienceNote:
       'High extraction yield pulls bitter, astringent compounds; coarser grinds or cooler water slow extraction.',
@@ -111,7 +108,6 @@ const HOT_V60_SYMPTOMS: readonly SymptomSpec[] = [
   {
     id: 'hot-v60-too-watery',
     title: 'Too Watery / Weak',
-    notePrefix: 'Too watery',
     diagnosis: 'Low strength',
     scienceNote:
       'Lower TDS reads watery; tightening the brew ratio raises strength directly without over-extracting.',
@@ -124,7 +120,6 @@ const HOT_V60_SYMPTOMS: readonly SymptomSpec[] = [
   {
     id: 'hot-v60-too-strong',
     title: 'Too Strong / Heavy',
-    notePrefix: 'Too strong',
     diagnosis: 'High strength',
     scienceNote:
       'Higher TDS increases perceived intensity; opening the ratio dilutes cleanly.',
@@ -137,7 +132,6 @@ const HOT_V60_SYMPTOMS: readonly SymptomSpec[] = [
   {
     id: 'hot-v60-drawdown-slow',
     title: 'Drawdown Too Slow (Stalled)',
-    notePrefix: 'Slow drawdown',
     diagnosis: 'Fines clogging filter',
     scienceNote:
       'Percolation drives fine particles down onto the paper filter wall, lowering permeability.',
@@ -150,7 +144,6 @@ const HOT_V60_SYMPTOMS: readonly SymptomSpec[] = [
   {
     id: 'hot-v60-drawdown-fast',
     title: 'Drawdown Too Fast',
-    notePrefix: 'Fast drawdown',
     diagnosis: 'Channeling / too coarse',
     scienceNote:
       'Overly coarse beds or rapid single pours let water bypass intra-grain diffusion.',
@@ -166,7 +159,6 @@ const ICED_V60_SYMPTOMS: readonly SymptomSpec[] = [
   {
     id: 'iced-v60-too-sour',
     title: 'Too Sour / Acidic',
-    notePrefix: 'Too sour',
     diagnosis: 'Under-extracted',
     scienceNote:
       'More hot water over the bed raises extraction yield before dilution.',
@@ -180,7 +172,6 @@ const ICED_V60_SYMPTOMS: readonly SymptomSpec[] = [
   {
     id: 'iced-v60-too-bitter',
     title: 'Too Bitter / Astringent',
-    notePrefix: 'Too bitter',
     diagnosis: 'Over-extracted',
     scienceNote:
       'Coarsening or cooling slightly trims late bitter extraction.',
@@ -193,7 +184,6 @@ const ICED_V60_SYMPTOMS: readonly SymptomSpec[] = [
   {
     id: 'iced-v60-too-watery',
     title: 'Too Watery / Diluted',
-    notePrefix: 'Too watery',
     diagnosis: 'Low strength / excess melt',
     scienceNote:
       'Flash-chilling after drawdown avoids premature ice melt and retains aromatics.',
@@ -207,7 +197,6 @@ const ICED_V60_SYMPTOMS: readonly SymptomSpec[] = [
   {
     id: 'iced-v60-too-strong',
     title: 'Too Strong / Heavy',
-    notePrefix: 'Too strong',
     diagnosis: 'High strength',
     scienceNote:
       'Shifting slightly more water to ice lowers final TDS while keeping the concentrate crisp.',
@@ -220,7 +209,6 @@ const ICED_V60_SYMPTOMS: readonly SymptomSpec[] = [
   {
     id: 'iced-v60-drawdown-slow',
     title: 'Drawdown Too Slow (Stalled)',
-    notePrefix: 'Slow drawdown',
     diagnosis: 'Fines clogging filter',
     scienceNote:
       'Migrating fines restrict conical filter flow; coarser grinds and fewer agitation pulses restore flow.',
@@ -233,7 +221,6 @@ const ICED_V60_SYMPTOMS: readonly SymptomSpec[] = [
   {
     id: 'iced-v60-drawdown-fast',
     title: 'Drawdown Too Fast',
-    notePrefix: 'Fast drawdown',
     diagnosis: 'Too coarse / channeling',
     scienceNote:
       'Splitting water across more pours slows percolation and lengthens contact time.',
@@ -249,7 +236,6 @@ const ESPRESSO_SYMPTOMS: readonly SymptomSpec[] = [
   {
     id: 'espresso-sour-fast',
     title: 'Sour / Fast Shot',
-    notePrefix: 'Fast shot',
     diagnosis: 'Under-extracted',
     scienceNote:
       'Fast flow limits soluble dissolution; finer grind or higher yield raises extraction.',
@@ -263,7 +249,6 @@ const ESPRESSO_SYMPTOMS: readonly SymptomSpec[] = [
   {
     id: 'espresso-bitter-slow',
     title: 'Bitter / Slow Shot',
-    notePrefix: 'Slow shot',
     diagnosis: 'Over-extracted',
     scienceNote:
       'Long contact or tight yield-to-resistance over-extracts harsh notes; coarser grind speeds flow.',
@@ -277,7 +262,6 @@ const ESPRESSO_SYMPTOMS: readonly SymptomSpec[] = [
   {
     id: 'espresso-channeling',
     title: 'Sour + Bitter / Channeling',
-    notePrefix: 'Channeling',
     diagnosis: 'Inhomogeneous puck flow',
     scienceNote:
       'Grinding past the resistance peak induces channeling, yielding bitter channels beside sour dry pockets.',
@@ -291,7 +275,6 @@ const ESPRESSO_SYMPTOMS: readonly SymptomSpec[] = [
   {
     id: 'espresso-too-thin',
     title: 'Too Thin / Watery',
-    notePrefix: 'Too thin',
     diagnosis: 'High yield or low body',
     scienceNote:
       'Tightening yield ratio increases dissolved solids concentration.',
@@ -304,7 +287,6 @@ const ESPRESSO_SYMPTOMS: readonly SymptomSpec[] = [
   {
     id: 'espresso-too-harsh',
     title: 'Too Harsh / Intense',
-    notePrefix: 'Too harsh',
     diagnosis: 'High concentration',
     scienceNote:
       'Slightly longer ratio lowers TDS intensity and softens heavy texture.',
@@ -317,7 +299,6 @@ const ESPRESSO_SYMPTOMS: readonly SymptomSpec[] = [
   {
     id: 'espresso-uneven-drips',
     title: 'Uneven First Drips',
-    notePrefix: 'Uneven drips',
     diagnosis: 'Dry puck resistance / CO₂',
     scienceNote:
       'Gentle pre-wetting clears CO₂ pockets before full bar pressure.',
@@ -373,7 +354,16 @@ function computeNextMethodValue(
         : PARAMETER_BOUNDS.espresso.grind_microns;
     const signedClicks = getSignedClicks(delta, grinderId);
     const nextMicrons = stepSettingByClicks(recipe.grind_microns, signedClicks, grinderId, methodBounds);
-    return { changed: nextMicrons !== recipe.grind_microns, nextValue: nextMicrons };
+    const movedInDirection =
+      delta > 0 ? nextMicrons > recipe.grind_microns : nextMicrons < recipe.grind_microns;
+    const clicksChanged =
+      grinderId === 'generic-microns' ||
+      micronsToSetting(nextMicrons, grinderId).clicks !==
+        micronsToSetting(recipe.grind_microns, grinderId).clicks;
+    if (!movedInDirection || !clicksChanged) {
+      return { changed: false, nextValue: recipe.grind_microns };
+    }
+    return { changed: true, nextValue: nextMicrons };
   }
 
   if (kind === 'temp') {

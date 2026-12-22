@@ -76,6 +76,38 @@ describe('troubleshootEngine', () => {
       expect(iceFix.disabledReason).toBe('At limit');
     });
 
+    it('disables Espresso Grind -2 clicks on timemore-c5-esp at 155 µm when dial clicks cannot change', () => {
+      const recipe = getDefaultMethodRecipe('espresso');
+      recipe.grind_microns = 155;
+
+      const symptoms = getMethodTroubleshootSymptoms(recipe, 'timemore-c5-esp', null);
+      const sourShot = symptoms.find((s) => s.title === 'Sour / Fast Shot')!;
+      const grindFix = sourShot.fixes.find((f) => f.kind === 'grind')!;
+
+      expect(grindFix.label).toBe('Grind -2 clicks');
+      expect(grindFix.disabled).toBe(true);
+      expect(grindFix.disabledReason).toBe('At limit');
+
+      const result = applyMethodFix(recipe, grindFix, 'timemore-c5-esp');
+      expect(result.recipe.grind_microns).toBe(155);
+    });
+
+    it('disables Hot V60 Grind +3 clicks on niche-zero at 850 µm without mutating backwards', () => {
+      const recipe = getDefaultMethodRecipe('hot-v60');
+      recipe.grind_microns = 850;
+
+      const symptoms = getMethodTroubleshootSymptoms(recipe, 'niche-zero', null);
+      const tooBitter = symptoms.find((s) => s.title === 'Too Bitter / Astringent')!;
+      const grindFix = tooBitter.fixes.find((f) => f.kind === 'grind')!;
+
+      expect(grindFix.label).toBe('Grind +3 clicks');
+      expect(grindFix.disabled).toBe(true);
+      expect(grindFix.disabledReason).toBe('At limit');
+
+      const result = applyMethodFix(recipe, grindFix, 'niche-zero');
+      expect(result.recipe.grind_microns).toBe(850);
+    });
+
     it('updates Espresso ratio and sets style to custom without mutating other fields', () => {
       const recipe = getDefaultMethodRecipe('espresso');
       const symptoms = getMethodTroubleshootSymptoms(recipe, 'timemore-c5-esp', null);
