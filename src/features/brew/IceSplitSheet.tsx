@@ -117,7 +117,7 @@ export function IceSplitSheet({ open, recipe, onChange, onClose }: IceSplitSheet
                 key={pct}
                 type="button"
                 onClick={() => updateHotPct(pct)}
-                className={`min-h-[44px] rounded-xl border px-3 text-xs font-medium tabular-nums transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--accent)] ${
+                className={`min-h-[44px] min-w-[44px] rounded-xl border px-3 text-xs font-medium tabular-nums transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--accent)] ${
                   iceConfig.hot_water_pct === pct
                     ? 'border-[var(--accent)] bg-[var(--glass-sheet-fill)] text-[var(--ink-primary)]'
                     : 'border-[var(--specular-rim)] text-[var(--ink-secondary)] hover:text-[var(--ink-primary)]'
@@ -192,7 +192,7 @@ export function IceSplitSheet({ open, recipe, onChange, onClose }: IceSplitSheet
                 key={grams}
                 type="button"
                 onClick={() => updateServingIce(grams)}
-                className={`min-h-[44px] rounded-xl border px-3 text-xs font-medium tabular-nums transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--accent)] ${
+                className={`min-h-[44px] min-w-[44px] rounded-xl border px-3 text-xs font-medium tabular-nums transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--accent)] ${
                   iceConfig.serving_ice_g === grams
                     ? 'border-[var(--accent)] bg-[var(--accent-soft)] text-[var(--ink-primary)]'
                     : 'border-[var(--specular-rim)] text-[var(--ink-secondary)] hover:text-[var(--ink-primary)]'

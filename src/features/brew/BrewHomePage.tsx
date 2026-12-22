@@ -57,6 +57,15 @@ export function BrewHomePage({ onOpenSettings }: BrewHomePageProps) {
   const icedPlan = calculateFilterBrew(icedV60.recipe);
   const shotCalc = calculateEspressoShot(espresso.recipe);
 
+  const espressoShotLabel =
+    espresso.recipe.dose_g === 9
+      ? 'Single'
+      : espresso.recipe.dose_g === 18
+        ? 'Double'
+        : espresso.recipe.dose_g === 36
+          ? 'Quad'
+          : 'Custom';
+
   const cards: MethodCardData[] = [
     {
       id: 'hot-v60',
@@ -88,7 +97,7 @@ export function BrewHomePage({ onOpenSettings }: BrewHomePageProps) {
     {
       id: 'espresso',
       name: espresso.recipe.name,
-      subtitle: `${formatTitleCase(espresso.recipe.shot_size)} · ${formatTitleCase(
+      subtitle: `${espressoShotLabel} · ${formatTitleCase(
         espresso.recipe.style,
       )} · ${shotCalc.targetYieldG}g in ${shotCalc.targetWindowMinS}–${shotCalc.targetWindowMaxS}s`,
       icon: <EspressoIcon size={22} />,

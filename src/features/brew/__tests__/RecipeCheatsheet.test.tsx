@@ -225,7 +225,7 @@ describe('BrewHomePage & RecipeCheatsheetPage (Task 8)', () => {
     expect(screen.queryByText(/Too sour/i)).not.toBeInTheDocument();
   });
 
-  test('Grind adjuster uses intersection bounds, notes Approximate reference, and flags At grinder limit', () => {
+  test('Grind adjuster uses intersection bounds, notes Approximate reference, and wraps At grinder limit outside tabular-nums', () => {
     useDialedStore.getState().updatePreferences({ grinder_id: 'niche-zero' });
     const recipe = useDialedStore.getState().methods['hot-v60'].recipe;
     useDialedStore.getState().updateMethodRecipe('hot-v60', { ...recipe, grind_microns: 900 });
@@ -235,6 +235,13 @@ describe('BrewHomePage & RecipeCheatsheetPage (Task 8)', () => {
     const grindTile = screen.getByRole('button', { name: /Grind/i });
     expect(grindTile).toHaveTextContent(/At grinder limit/i);
 
+    const micronsSpan = within(grindTile).getByText('900 µm');
+    expect(micronsSpan).toHaveClass('tabular-nums');
+    const limitSpan = within(grindTile).getByText(/At grinder limit/i);
+    expect(limitSpan).not.toHaveClass('tabular-nums');
+    expect(limitSpan.parentElement).toHaveClass('flex-wrap');
+    expect(limitSpan.parentElement).not.toHaveClass('tabular-nums');
+
     fireEvent.click(grindTile);
     const dialog = screen.getByRole('dialog', { name: /Adjust Grind/i });
     expect(dialog).toHaveTextContent(/Approximate reference/i);
@@ -242,5 +249,53 @@ describe('BrewHomePage & RecipeCheatsheetPage (Task 8)', () => {
     const slider = within(dialog).getByRole('slider');
     expect(slider).toHaveAttribute('min', '350');
     expect(slider).toHaveAttribute('max', '780');
+  });
+
+  test('SegmentedPill exposes tabIndex 0 on first option when Espresso style is custom', () => {
+    renderBrewRoutes('/brew/espresso');
+
+    fireEvent.click(screen.getByRole('button', { name: /Ratio/i }));
+    const ratioDialog = screen.getByRole('dialog', { name: /Adjust Ratio/i });
+    fireEvent.click(within(ratioDialog).getByRole('button', { name: /Increase Ratio/i }));
+
+    expect(useDialedStore.getState().methods.espresso.recipe.style).toBe('custom');
+
+    const ristrettoTab = screen.getByRole('tab', { name: 'Ristretto' });
+    const normaleTab = screen.getByRole('tab', { name: 'Normale' });
+    expect(ristrettoTab).toHaveAttribute('aria-selected', 'false');
+    expect(ristrettoTab).toHaveAttribute('tabindex', '0');
+    expect(normaleTab).toHaveAttribute('tabindex', '-1');
+  });
+
+  test('Espresso dose_g set to 20g unselects Double, shows Custom on home, and tapping Double restores 18g', () => {
+    const { unmount } = renderBrewRoutes('/brew/espresso');
+
+    const doubleTab = screen.getByRole('tab', { name: 'Double' });
+    expect(doubleTab).toHaveAttribute('aria-selected', 'true');
+
+    fireEvent.click(screen.getByRole('button', { name: /Dose/i }));
+    const doseDialog = screen.getByRole('dialog', { name: /Adjust Dose/i });
+    const preset20 = within(doseDialog).getByRole('button', { name: '20g' });
+    expect(preset20.className).toContain('min-w-[44px]');
+    fireEvent.click(preset20);
+
+    expect(useDialedStore.getState().methods.espresso.recipe.dose_g).toBe(20);
+    expect(screen.getByRole('tab', { name: 'Double' })).toHaveAttribute('aria-selected', 'false');
+    expect(screen.getByRole('tab', { name: 'Single' })).toHaveAttribute('tabindex', '0');
+
+    fireEvent.click(within(doseDialog).getByRole('button', { name: 'Close' }));
+    fireEvent.click(screen.getByRole('tab', { name: 'Double' }));
+
+    expect(useDialedStore.getState().methods.espresso.recipe.dose_g).toBe(18);
+    expect(screen.getByRole('tab', { name: 'Double' })).toHaveAttribute('aria-selected', 'true');
+
+    const paramsRegion = screen.getByRole('region', { name: 'Recipe parameters' });
+    fireEvent.click(within(paramsRegion).getByRole('button', { name: /Dose/i }));
+    fireEvent.click(within(screen.getByRole('dialog', { name: /Adjust Dose/i })).getByRole('button', { name: '20g' }));
+    unmount();
+
+    renderBrewRoutes('/');
+    const espressoCard = screen.getByRole('button', { name: /Espresso/i });
+    expect(espressoCard).toHaveTextContent(/Custom\s*·\s*Normale/i);
   });
 });

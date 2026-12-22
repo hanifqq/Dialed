@@ -58,8 +58,7 @@ function clamp(value: number, min: number, max: number): number {
 }
 
 function roundToStep(value: number, step: number): number {
-  const factor = step < 1 ? 10 : 1;
-  return Math.round(value * factor) / factor;
+  return Number((Math.round(value / step) * step).toFixed(4));
 }
 
 const PARAM_TITLES: Record<AdjusterParamKey, string> = {
@@ -161,11 +160,22 @@ function buildSpec(
   if (param === 'dose_g') {
     const bounds = PARAMETER_BOUNDS[recipe.category].dose_g;
     const current = recipe.dose_g;
-    const update = (next: number) =>
-      onChange({
-        ...recipe,
-        dose_g: clamp(roundToStep(next, bounds.step), bounds.min, bounds.max),
-      });
+    const update = (next: number) => {
+      const clamped = clamp(roundToStep(next, bounds.step), bounds.min, bounds.max);
+      if (recipe.category === 'espresso') {
+        const matchedShotSize =
+          clamped === 9
+            ? 'single'
+            : clamped === 18
+              ? 'double'
+              : clamped === 36
+                ? 'quad'
+                : recipe.shot_size;
+        onChange({ ...recipe, dose_g: clamped, shot_size: matchedShotSize });
+        return;
+      }
+      onChange({ ...recipe, dose_g: clamped });
+    };
 
     return {
       primaryDisplay: `${current}g`,
@@ -343,7 +353,7 @@ export function ParameterAdjusterSheet({
                 key={preset.key}
                 type="button"
                 onClick={preset.onSelect}
-                className={`min-h-[44px] rounded-xl border px-3 text-xs font-medium tabular-nums transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--accent)] ${
+                className={`min-h-[44px] min-w-[44px] rounded-xl border px-3 text-xs font-medium tabular-nums transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--accent)] ${
                   preset.active
                     ? 'border-[var(--accent)] bg-[var(--accent-soft)] text-[var(--ink-primary)]'
                     : 'border-[var(--specular-rim)] text-[var(--ink-secondary)] hover:text-[var(--ink-primary)]'

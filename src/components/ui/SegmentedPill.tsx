@@ -54,6 +54,9 @@ export function SegmentedPill<T extends string>({
     }
   };
 
+  const hasSelected = options.some((opt) => !opt.disabled && opt.value === value);
+  const firstEnabledIndex = options.findIndex((opt) => !opt.disabled);
+
   return (
     <div
       role="tablist"
@@ -62,6 +65,7 @@ export function SegmentedPill<T extends string>({
     >
       {options.map((option, index) => {
         const isSelected = option.value === value;
+        const isTabStop = isSelected || (!hasSelected && index === firstEnabledIndex);
         return (
           <button
             key={option.value}
@@ -71,7 +75,7 @@ export function SegmentedPill<T extends string>({
             type="button"
             role="tab"
             aria-selected={isSelected}
-            tabIndex={isSelected ? 0 : -1}
+            tabIndex={isTabStop ? 0 : -1}
             disabled={option.disabled}
             onClick={() => {
               if (!option.disabled && option.value !== value) {

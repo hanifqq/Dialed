@@ -255,8 +255,8 @@ export function RecipeCheatsheetPage({ onOpenTroubleshoot }: RecipeCheatsheetPag
             <div className="tabular-nums mt-1 truncate text-lg font-semibold leading-tight">
               {grinderSetting.shortLabel}
             </div>
-            <div className="tabular-nums mt-0.5 flex items-center gap-1 text-[11px] text-[var(--ink-secondary)]">
-              <span>{recipe.grind_microns} µm</span>
+            <div className="mt-0.5 flex flex-wrap items-center gap-x-1.5 gap-y-0.5 text-[11px] text-[var(--ink-secondary)]">
+              <span className="tabular-nums">{recipe.grind_microns} µm</span>
               {grinderSetting.atLimit !== null && (
                 <span className="inline-flex items-center gap-0.5 font-medium text-[var(--ink-primary)]">
                   <WarningIcon size={11} />
@@ -425,7 +425,15 @@ export function RecipeCheatsheetPage({ onOpenTroubleshoot }: RecipeCheatsheetPag
               <SegmentedPill
                 layoutId="espresso-shot-size"
                 ariaLabel="Shot size"
-                value={espressoRecipe.shot_size}
+                value={
+                  (espressoRecipe.dose_g === 9
+                    ? 'single'
+                    : espressoRecipe.dose_g === 18
+                      ? 'double'
+                      : espressoRecipe.dose_g === 36
+                        ? 'quad'
+                        : '') as ShotSize
+                }
                 onChange={(shotSize: ShotSize) =>
                   updateMethodRecipe(
                     'espresso',
@@ -519,7 +527,7 @@ export function RecipeCheatsheetPage({ onOpenTroubleshoot }: RecipeCheatsheetPag
           </>
         )}
 
-        <div className="sticky bottom-0 z-20 mt-auto grid grid-cols-[1fr_1.35fr] gap-2.5 pt-2 pb-[calc(0.5rem+env(safe-area-inset-bottom))]">
+        <div className="sticky bottom-0 z-20 mt-auto grid grid-cols-[1fr_1.35fr] gap-2.5 bg-gradient-to-t from-[var(--canvas-base)] via-[var(--canvas-base)]/95 to-transparent pt-3 pb-[calc(0.5rem+env(safe-area-inset-bottom))]">
           <button
             type="button"
             onClick={() => onOpenTroubleshoot(validMethodId)}
