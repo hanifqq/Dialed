@@ -1,0 +1,360 @@
+import { useId, type ReactNode } from 'react';
+import { GlassSheet } from '../../components/ui/GlassSheet';
+import { PARAMETER_BOUNDS } from '../../engine/defaults';
+import {
+  formatTemp,
+  getSliderGrindBounds,
+  micronsToSetting,
+  stepSettingByClicks,
+} from '../../engine/grinderEngine';
+import type { EspressoRecipeConfig, GrinderId, RecipeConfig } from '../../engine/types';
+
+export type AdjusterParamKey =
+  | 'dose_g'
+  | 'ratio'
+  | 'water_temp_c'
+  | 'grind_microns'
+  | 'pre_infusion_s';
+
+export interface ParameterAdjusterSheetProps {
+  open: boolean;
+  param: AdjusterParamKey | null;
+  recipe: RecipeConfig;
+  grinderId: GrinderId;
+  tempUnit: 'C' | 'F';
+  onChange: (nextRecipe: RecipeConfig) => void;
+  onClose: () => void;
+}
+
+interface PresetItem {
+  key: number;
+  label: string;
+  active: boolean;
+  onSelect: () => void;
+}
+
+interface NumericAdjusterSpec {
+  primaryDisplay: string;
+  detailLine?: ReactNode;
+  sliderLabel: string;
+  min: number;
+  max: number;
+  step: number;
+  value: number;
+  minLabel: string;
+  maxLabel: string;
+  ariaValueText?: string;
+  decreaseLabel: string;
+  increaseLabel: string;
+  atMin: boolean;
+  atMax: boolean;
+  onStep: (direction: -1 | 1) => void;
+  onSliderChange: (nextValue: number) => void;
+  presets: PresetItem[];
+}
+
+function clamp(value: number, min: number, max: number): number {
+  return Math.min(max, Math.max(min, value));
+}
+
+function roundToStep(value: number, step: number): number {
+  const factor = step < 1 ? 10 : 1;
+  return Math.round(value * factor) / factor;
+}
+
+const PARAM_TITLES: Record<AdjusterParamKey, string> = {
+  dose_g: 'Adjust Dose',
+  ratio: 'Adjust Ratio',
+  water_temp_c: 'Adjust Temp',
+  grind_microns: 'Adjust Grind',
+  pre_infusion_s: 'Adjust Pre-Infusion',
+};
+
+function buildSpec(
+  param: AdjusterParamKey,
+  recipe: RecipeConfig,
+  grinderId: GrinderId,
+  tempUnit: 'C' | 'F',
+  onChange: (nextRecipe: RecipeConfig) => void,
+): NumericAdjusterSpec {
+  const isEspresso = recipe.category === 'espresso';
+
+  if (param === 'grind_microns') {
+    const methodBounds = PARAMETER_BOUNDS[recipe.category].grind_microns;
+    const bounds = getSliderGrindBounds(grinderId, methodBounds);
+    const setting = micronsToSetting(recipe.grind_microns, grinderId);
+    const sliderValue = clamp(recipe.grind_microns, bounds.min, bounds.max);
+    const rawPresets = isEspresso ? [240, 275, 300, 350] : [450, 500, 650, 800];
+
+    return {
+      primaryDisplay: setting.shortLabel,
+      detailLine: (
+        <>
+          {recipe.grind_microns} µm
+          {setting.atLimit !== null && (
+            <span className="ml-2 font-medium text-[var(--ink-primary)]">· At grinder limit</span>
+          )}
+        </>
+      ),
+      sliderLabel: 'Grind size in microns',
+      min: bounds.min,
+      max: bounds.max,
+      step: bounds.step,
+      value: sliderValue,
+      minLabel: `Finer (${bounds.min} µm)`,
+      maxLabel: `Coarser (${bounds.max} µm)`,
+      ariaValueText: `${setting.shortLabel}, ${recipe.grind_microns} microns`,
+      decreaseLabel: 'Decrease Grind',
+      increaseLabel: 'Increase Grind',
+      atMin: sliderValue <= bounds.min || setting.atLimit === 'min',
+      atMax: sliderValue >= bounds.max || setting.atLimit === 'max',
+      onStep: (dir) => {
+        const nextMicrons = stepSettingByClicks(recipe.grind_microns, dir, grinderId, methodBounds);
+        onChange({ ...recipe, grind_microns: nextMicrons });
+      },
+      onSliderChange: (val) => {
+        onChange({ ...recipe, grind_microns: clamp(val, bounds.min, bounds.max) });
+      },
+      presets: rawPresets
+        .filter((p) => p >= bounds.min && p <= bounds.max)
+        .map((presetMicrons) => ({
+          key: presetMicrons,
+          label: `${micronsToSetting(presetMicrons, grinderId).shortLabel} (${presetMicrons} µm)`,
+          active: recipe.grind_microns === presetMicrons,
+          onSelect: () => onChange({ ...recipe, grind_microns: presetMicrons }),
+        })),
+    };
+  }
+
+  if (param === 'pre_infusion_s') {
+    const espressoRecipe = recipe as EspressoRecipeConfig;
+    const bounds = PARAMETER_BOUNDS.espresso.pre_infusion_s;
+    const current = espressoRecipe.pre_infusion_s;
+    const update = (next: number) =>
+      onChange({ ...espressoRecipe, pre_infusion_s: clamp(Math.round(next), bounds.min, bounds.max) });
+
+    return {
+      primaryDisplay: current === 0 ? 'Off (0s)' : `${current}s`,
+      detailLine: 'Low-pressure wetting phase before full pump pressure',
+      sliderLabel: 'Pre-infusion seconds',
+      min: bounds.min,
+      max: bounds.max,
+      step: bounds.step,
+      value: current,
+      minLabel: '0s (Off)',
+      maxLabel: '15s',
+      decreaseLabel: 'Decrease Pre-Infusion',
+      increaseLabel: 'Increase Pre-Infusion',
+      atMin: current <= bounds.min,
+      atMax: current >= bounds.max,
+      onStep: (dir) => update(current + dir * bounds.step),
+      onSliderChange: update,
+      presets: [0, 4, 6, 8, 10].map((val) => ({
+        key: val,
+        label: val === 0 ? 'Off (0s)' : `${val}s`,
+        active: current === val,
+        onSelect: () => update(val),
+      })),
+    };
+  }
+
+  if (param === 'dose_g') {
+    const bounds = PARAMETER_BOUNDS[recipe.category].dose_g;
+    const current = recipe.dose_g;
+    const update = (next: number) =>
+      onChange({
+        ...recipe,
+        dose_g: clamp(roundToStep(next, bounds.step), bounds.min, bounds.max),
+      });
+
+    return {
+      primaryDisplay: `${current}g`,
+      sliderLabel: 'Coffee dose in grams',
+      min: bounds.min,
+      max: bounds.max,
+      step: bounds.step,
+      value: current,
+      minLabel: `${bounds.min}g`,
+      maxLabel: `${bounds.max}g`,
+      decreaseLabel: 'Decrease Dose',
+      increaseLabel: 'Increase Dose',
+      atMin: current <= bounds.min,
+      atMax: current >= bounds.max,
+      onStep: (dir) => update(current + dir * bounds.step),
+      onSliderChange: update,
+      presets: (isEspresso ? [9, 18, 20, 36] : [15, 17, 20, 30]).map((val) => ({
+        key: val,
+        label: `${val}g`,
+        active: current === val,
+        onSelect: () => update(val),
+      })),
+    };
+  }
+
+  if (param === 'ratio') {
+    const bounds = PARAMETER_BOUNDS[recipe.category].ratio;
+    const current = recipe.ratio;
+    const formatRatio = (val: number) => (isEspresso ? `1:${val.toFixed(1)}` : `1:${val}`);
+    const update = (next: number) => {
+      const clamped = clamp(roundToStep(next, bounds.step), bounds.min, bounds.max);
+      if (recipe.category === 'espresso') {
+        onChange({ ...recipe, ratio: clamped, style: 'custom' });
+        return;
+      }
+      onChange({ ...recipe, ratio: clamped });
+    };
+
+    return {
+      primaryDisplay: formatRatio(current),
+      sliderLabel: 'Brew ratio',
+      min: bounds.min,
+      max: bounds.max,
+      step: bounds.step,
+      value: current,
+      minLabel: formatRatio(bounds.min),
+      maxLabel: formatRatio(bounds.max),
+      decreaseLabel: 'Decrease Ratio',
+      increaseLabel: 'Increase Ratio',
+      atMin: current <= bounds.min,
+      atMax: current >= bounds.max,
+      onStep: (dir) => update(current + dir * bounds.step),
+      onSliderChange: update,
+      presets: (isEspresso ? [1.5, 2.0, 2.5, 3.0] : [12, 13.5, 15, 16, 17]).map((val) => ({
+        key: val,
+        label: formatRatio(val),
+        active: Math.abs(current - val) < 0.001,
+        onSelect: () => update(val),
+      })),
+    };
+  }
+
+  const bounds = PARAMETER_BOUNDS[recipe.category].water_temp_c;
+  const currentC = recipe.water_temp_c;
+  const updateTemp = (nextC: number) =>
+    onChange({
+      ...recipe,
+      water_temp_c: clamp(Math.round(nextC), bounds.min, bounds.max),
+    });
+
+  return {
+    primaryDisplay: formatTemp(currentC, tempUnit),
+    sliderLabel: 'Water temperature',
+    min: bounds.min,
+    max: bounds.max,
+    step: bounds.step,
+    value: currentC,
+    minLabel: formatTemp(bounds.min, tempUnit),
+    maxLabel: formatTemp(bounds.max, tempUnit),
+    ariaValueText: formatTemp(currentC, tempUnit),
+    decreaseLabel: 'Decrease Temp',
+    increaseLabel: 'Increase Temp',
+    atMin: currentC <= bounds.min,
+    atMax: currentC >= bounds.max,
+    onStep: (dir) => updateTemp(currentC + dir * bounds.step),
+    onSliderChange: updateTemp,
+    presets: [85, 88, 90, 93, 96].map((presetC) => ({
+      key: presetC,
+      label: formatTemp(presetC, tempUnit),
+      active: currentC === presetC,
+      onSelect: () => updateTemp(presetC),
+    })),
+  };
+}
+
+export function ParameterAdjusterSheet({
+  open,
+  param,
+  recipe,
+  grinderId,
+  tempUnit,
+  onChange,
+  onClose,
+}: ParameterAdjusterSheetProps) {
+  const sliderId = useId();
+  const activeParam = param ?? 'dose_g';
+  const spec = param ? buildSpec(param, recipe, grinderId, tempUnit, onChange) : null;
+
+  return (
+    <GlassSheet
+      open={open && param !== null}
+      title={PARAM_TITLES[activeParam]}
+      subtitle={param === 'grind_microns' ? 'Approximate reference' : undefined}
+      onClose={onClose}
+    >
+      {spec && (
+        <div className="space-y-4">
+          <div className="rounded-2xl border border-[var(--specular-rim)] bg-[var(--accent-soft)] p-3.5 text-center">
+            <div className="tabular-nums text-2xl font-semibold tracking-tight">
+              {spec.primaryDisplay}
+            </div>
+            {spec.detailLine && (
+              <div className="tabular-nums mt-0.5 text-xs text-[var(--ink-secondary)]">
+                {spec.detailLine}
+              </div>
+            )}
+          </div>
+
+          <div className="flex items-center gap-3">
+            <button
+              type="button"
+              onClick={() => spec.onStep(-1)}
+              disabled={spec.atMin}
+              aria-label={spec.decreaseLabel}
+              className="flex h-12 min-h-[48px] w-12 min-w-[48px] shrink-0 items-center justify-center rounded-2xl border border-[var(--specular-rim)] bg-[var(--accent-soft)] text-xl font-semibold transition-colors hover:bg-[var(--glass-card-fill)] disabled:opacity-40 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--accent)]"
+            >
+              <span aria-hidden="true">−</span>
+            </button>
+
+            <div className="flex-1">
+              <label htmlFor={sliderId} className="sr-only">
+                {spec.sliderLabel}
+              </label>
+              <input
+                id={sliderId}
+                type="range"
+                min={spec.min}
+                max={spec.max}
+                step={spec.step}
+                value={spec.value}
+                aria-valuetext={spec.ariaValueText}
+                onChange={(e) => spec.onSliderChange(Number(e.target.value))}
+                className="h-11 w-full accent-[var(--accent)]"
+              />
+              <div className="tabular-nums flex justify-between text-[11px] text-[var(--ink-secondary)]">
+                <span>{spec.minLabel}</span>
+                <span>{spec.maxLabel}</span>
+              </div>
+            </div>
+
+            <button
+              type="button"
+              onClick={() => spec.onStep(1)}
+              disabled={spec.atMax}
+              aria-label={spec.increaseLabel}
+              className="flex h-12 min-h-[48px] w-12 min-w-[48px] shrink-0 items-center justify-center rounded-2xl border border-[var(--specular-rim)] bg-[var(--accent-soft)] text-xl font-semibold transition-colors hover:bg-[var(--glass-card-fill)] disabled:opacity-40 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--accent)]"
+            >
+              <span aria-hidden="true">+</span>
+            </button>
+          </div>
+
+          <div className="flex flex-wrap gap-2">
+            {spec.presets.map((preset) => (
+              <button
+                key={preset.key}
+                type="button"
+                onClick={preset.onSelect}
+                className={`min-h-[44px] rounded-xl border px-3 text-xs font-medium tabular-nums transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--accent)] ${
+                  preset.active
+                    ? 'border-[var(--accent)] bg-[var(--accent-soft)] text-[var(--ink-primary)]'
+                    : 'border-[var(--specular-rim)] text-[var(--ink-secondary)] hover:text-[var(--ink-primary)]'
+                }`}
+              >
+                {preset.label}
+              </button>
+            ))}
+          </div>
+        </div>
+      )}
+    </GlassSheet>
+  );
+}
