@@ -16,6 +16,35 @@ export type DrinkMode = 'hot' | 'iced';
 export type DrinkLockMode = 'shots' | 'cup';
 export type ShotCount = 1 | 2 | 4;
 export type CupSizeOz = 8 | 12 | 16;
+export type Language = 'en' | 'id';
+export type RoastLevel = 'light' | 'medium' | 'dark';
+export type BloomDurationS = 35 | 45 | 60;
+export type DrinkScaleMode = 'ratio_locked' | 'fit_cup';
+
+export interface BeanProfile {
+  name: string;
+  roast_date: string | null;
+  roast_level: RoastLevel | null;
+  bag_notes: string[];
+}
+
+export interface CustomPourStep {
+  labelKey: string;
+  start_s: number;
+  end_s: number;
+  water_pct: number;
+  noteKey: string;
+  technique: 'bloom' | 'spiral' | 'concentric' | 'center' | 'swirl';
+}
+
+export interface CustomPreset {
+  id: string;
+  method_id: BrewMethodId;
+  name: string;
+  note?: string;
+  recipe: RecipeConfig;
+  created_at: number;
+}
 
 export interface PourTemplateStep {
   label: string;
@@ -47,6 +76,11 @@ export interface FilterRecipeConfig {
   target_drawdown_max_s: number;
   baseline_grind_microns: number;
   base_pour_templates: Record<PourCount, PourTemplateStep[]>;
+  preset_id?: string | null;
+  bloom_duration_s?: BloomDurationS;
+  custom_pour_schedule?: CustomPourStep[];
+  base_drawdown_min_s?: number;
+  base_drawdown_max_s?: number;
 }
 
 export interface EspressoRecipeConfig {
@@ -62,6 +96,7 @@ export interface EspressoRecipeConfig {
   pre_infusion_s: number; // 0 disables pre-infusion
   target_time_min_s: number;
   target_time_max_s: number;
+  preset_id?: string | null;
 }
 
 export type RecipeConfig = FilterRecipeConfig | EspressoRecipeConfig;
@@ -83,6 +118,10 @@ export interface DrinkRecipeConfig {
   cup_size_oz: CupSizeOz;
   espresso_per_shot_g: 18;
   ratio_override?: number;
+  espresso_g?: number;
+  scale_mode?: DrinkScaleMode;
+  ice_g?: number | null;
+  syrup_g?: number | null;
   layers: Partial<Record<DrinkMode, DrinkLayer[]>>;
 }
 
@@ -90,6 +129,8 @@ export interface MethodRuntimeMeta {
   dial_in_note: string;
   last_recorded_time_s: number | null;
   updated_at: number;
+  bean?: BeanProfile;
+  last_tasted_notes?: string[];
 }
 
 export interface MethodState<T extends RecipeConfig = RecipeConfig> {
@@ -118,6 +159,7 @@ export interface UserPreferences {
   theme: 'system' | 'light' | 'dark';
   sound_enabled: boolean;
   haptics_enabled: boolean;
+  language?: Language;
 }
 
 export interface PersistedStateV1 {
@@ -129,6 +171,7 @@ export interface PersistedStateV1 {
   };
   drinks: Record<DrinkId, DrinkState>;
   preferences: UserPreferences;
+  custom_presets?: CustomPreset[];
 }
 
 export interface NumericBound {

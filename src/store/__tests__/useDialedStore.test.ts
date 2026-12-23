@@ -57,6 +57,70 @@ describe('loadPersistedState', () => {
         .preferences.theme,
     ).toBe('system');
   });
+
+  it('loads legacy v1 payload lacking all optional v2 fields intact', () => {
+    const legacy = createDefaultState();
+    legacy.methods['hot-v60'].recipe.dose_g = 19;
+    legacy.drinks['cafe-latte'].recipe.shot_count = 1;
+    const loaded = loadPersistedState(
+      createMemoryStorage({ [STORAGE_KEY]: JSON.stringify(legacy) }),
+    );
+
+    expect(loaded.methods['hot-v60'].recipe.dose_g).toBe(19);
+    expect(loaded.drinks['cafe-latte'].recipe.shot_count).toBe(1);
+    expect(loaded.preferences.language).toBeUndefined();
+    expect(loaded.custom_presets).toBeUndefined();
+  });
+
+  it('loads valid optional v2 fields intact', () => {
+    const v2 = createDefaultState();
+    v2.preferences.language = 'id';
+    v2.methods['hot-v60'].recipe.bloom_duration_s = 60;
+    v2.methods['hot-v60'].meta.bean = {
+      name: 'Guji Natural',
+      roast_date: '2024-02-29',
+      roast_level: 'light',
+      bag_notes: ['blueberry', 'jasmine'],
+    };
+    v2.drinks['cafe-latte'].recipe.espresso_g = 36;
+    v2.drinks['cafe-latte'].recipe.scale_mode = 'fit_cup';
+
+    const loaded = loadPersistedState(
+      createMemoryStorage({ [STORAGE_KEY]: JSON.stringify(v2) }),
+    );
+    expect(loaded.preferences.language).toBe('id');
+    expect(loaded.methods['hot-v60'].recipe.bloom_duration_s).toBe(60);
+    expect(loaded.methods['hot-v60'].meta.bean?.roast_date).toBe('2024-02-29');
+    expect(loaded.drinks['cafe-latte'].recipe.scale_mode).toBe('fit_cup');
+  });
+
+  it('falls back to defaults when optional v2 fields are invalid', () => {
+    const badDate = createDefaultState();
+    badDate.methods['hot-v60'].meta.bean = {
+      name: 'Test',
+      roast_date: '2026-02-31',
+      roast_level: 'medium',
+      bag_notes: [],
+    };
+    expect(
+      loadPersistedState(createMemoryStorage({ [STORAGE_KEY]: JSON.stringify(badDate) }))
+        .methods['hot-v60'].meta.bean,
+    ).toBeUndefined();
+
+    const badBloom = createDefaultState();
+    (badBloom.methods['hot-v60'].recipe as unknown as Record<string, unknown>).bloom_duration_s = 50;
+    expect(
+      loadPersistedState(createMemoryStorage({ [STORAGE_KEY]: JSON.stringify(badBloom) }))
+        .methods['hot-v60'].recipe.bloom_duration_s,
+    ).toBeUndefined();
+
+    const badLang = createDefaultState();
+    (badLang.preferences as unknown as Record<string, unknown>).language = 'jp';
+    expect(
+      loadPersistedState(createMemoryStorage({ [STORAGE_KEY]: JSON.stringify(badLang) }))
+        .preferences.language,
+    ).toBeUndefined();
+  });
 });
 
 describe('useDialedStore', () => {

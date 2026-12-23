@@ -55,6 +55,80 @@ function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null && !Array.isArray(value);
 }
 
+function isStringArray(value: unknown): value is string[] {
+  return Array.isArray(value) && value.every((item) => typeof item === 'string');
+}
+
+function isFiniteNumber(value: unknown): value is number {
+  return typeof value === 'number' && Number.isFinite(value);
+}
+
+function isValidCalendarDate(value: unknown): value is string {
+  if (typeof value !== 'string') return false;
+  const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(value);
+  if (!match) return false;
+  const year = Number(match[1]);
+  const month = Number(match[2]);
+  const day = Number(match[3]);
+  const date = new Date(year, month - 1, day);
+  return (
+    date.getFullYear() === year &&
+    date.getMonth() === month - 1 &&
+    date.getDate() === day
+  );
+}
+
+const VALID_POUR_TECHNIQUES = new Set([
+  'bloom',
+  'spiral',
+  'concentric',
+  'center',
+  'swirl',
+]);
+
+function isValidCustomPourSchedule(value: unknown): boolean {
+  if (!Array.isArray(value)) return false;
+  return value.every(
+    (step) =>
+      isRecord(step) &&
+      typeof step.labelKey === 'string' &&
+      isFiniteNumber(step.start_s) &&
+      isFiniteNumber(step.end_s) &&
+      isFiniteNumber(step.water_pct) &&
+      typeof step.noteKey === 'string' &&
+      typeof step.technique === 'string' &&
+      VALID_POUR_TECHNIQUES.has(step.technique),
+  );
+}
+
+function isValidBeanProfile(value: unknown): boolean {
+  if (!isRecord(value)) return false;
+  const validName = typeof value.name === 'string';
+  const validDate = value.roast_date === null || isValidCalendarDate(value.roast_date);
+  const validRoast =
+    value.roast_level === null ||
+    value.roast_level === 'light' ||
+    value.roast_level === 'medium' ||
+    value.roast_level === 'dark';
+  const validNotes = isStringArray(value.bag_notes);
+  return validName && validDate && validRoast && validNotes;
+}
+
+function isValidCustomPreset(value: unknown): boolean {
+  if (!isRecord(value)) return false;
+  const validMethodId =
+    typeof value.method_id === 'string' &&
+    REQUIRED_METHOD_IDS.includes(value.method_id as BrewMethodId);
+  return (
+    typeof value.id === 'string' &&
+    validMethodId &&
+    typeof value.name === 'string' &&
+    (value.note === undefined || typeof value.note === 'string') &&
+    isRecord(value.recipe) &&
+    isFiniteNumber(value.created_at)
+  );
+}
+
 function isValidPersistedStateV1(value: unknown): value is PersistedStateV1 {
   if (!isRecord(value) || value.version !== 1) return false;
   if (!isRecord(value.methods) || !isRecord(value.drinks) || !isRecord(value.preferences)) {
@@ -66,6 +140,40 @@ function isValidPersistedStateV1(value: unknown): value is PersistedStateV1 {
     if (!isRecord(entry) || !isRecord(entry.recipe) || !isRecord(entry.meta)) {
       return false;
     }
+
+    const { preset_id } = entry.recipe;
+    if (preset_id !== undefined && preset_id !== null && typeof preset_id !== 'string') {
+      return false;
+    }
+
+    if (methodId !== 'espresso') {
+      const { bloom_duration_s, custom_pour_schedule, base_drawdown_min_s, base_drawdown_max_s } =
+        entry.recipe;
+      if (
+        bloom_duration_s !== undefined &&
+        bloom_duration_s !== 35 &&
+        bloom_duration_s !== 45 &&
+        bloom_duration_s !== 60
+      ) {
+        return false;
+      }
+      if (custom_pour_schedule !== undefined && !isValidCustomPourSchedule(custom_pour_schedule)) {
+        return false;
+      }
+      if (base_drawdown_min_s !== undefined && !isFiniteNumber(base_drawdown_min_s)) {
+        return false;
+      }
+      if (base_drawdown_max_s !== undefined && !isFiniteNumber(base_drawdown_max_s)) {
+        return false;
+      }
+    }
+
+    if (entry.meta.bean !== undefined && !isValidBeanProfile(entry.meta.bean)) {
+      return false;
+    }
+    if (entry.meta.last_tasted_notes !== undefined && !isStringArray(entry.meta.last_tasted_notes)) {
+      return false;
+    }
   }
 
   for (const drinkId of REQUIRED_DRINK_IDS) {
@@ -73,19 +181,42 @@ function isValidPersistedStateV1(value: unknown): value is PersistedStateV1 {
     if (!isRecord(entry) || !isRecord(entry.recipe) || !isRecord(entry.meta)) {
       return false;
     }
+
+    const { espresso_g, scale_mode, ice_g, syrup_g } = entry.recipe;
+    if (espresso_g !== undefined && !isFiniteNumber(espresso_g)) {
+      return false;
+    }
+    if (scale_mode !== undefined && scale_mode !== 'ratio_locked' && scale_mode !== 'fit_cup') {
+      return false;
+    }
+    if (ice_g !== undefined && ice_g !== null && !isFiniteNumber(ice_g)) {
+      return false;
+    }
+    if (syrup_g !== undefined && syrup_g !== null && !isFiniteNumber(syrup_g)) {
+      return false;
+    }
+  }
+
+  if (
+    value.custom_presets !== undefined &&
+    (!Array.isArray(value.custom_presets) || !value.custom_presets.every(isValidCustomPreset))
+  ) {
+    return false;
   }
 
   const grinderId = value.preferences.grinder_id;
   const theme = value.preferences.theme;
   const tempUnit = value.preferences.temp_unit;
+  const language = value.preferences.language;
 
   const validGrinder =
     typeof grinderId === 'string' &&
     GRINDER_PRESETS.some((preset) => preset.id === grinderId);
   const validTheme = theme === 'system' || theme === 'light' || theme === 'dark';
   const validTempUnit = tempUnit === 'C' || tempUnit === 'F';
+  const validLanguage = language === undefined || language === 'en' || language === 'id';
 
-  return validGrinder && validTheme && validTempUnit;
+  return validGrinder && validTheme && validTempUnit && validLanguage;
 }
 
 export function loadPersistedState(
