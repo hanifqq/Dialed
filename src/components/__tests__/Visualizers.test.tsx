@@ -188,11 +188,19 @@ describe('Visualizers and UI primitives', () => {
 
     expect(container.querySelectorAll('#liquid-glass')).toHaveLength(1);
     expect(container.querySelectorAll('filter#liquid-glass animate')).toHaveLength(1);
+
+    const cardButton = screen.getByRole('button', { name: /Hot V60/i });
+    const sheenLayer = container.querySelector('.liquid-refract');
+    expect(cardButton.classList.contains('liquid-refract')).toBe(false);
+    expect(sheenLayer).not.toBeNull();
+    expect(sheenLayer?.closest('[aria-hidden="true"]')).not.toBeNull();
+    expect(sheenLayer?.contains(screen.getByText('Hot V60'))).toBe(false);
+
     expect(screen.getByRole('navigation', { name: 'Primary' })).toBeInTheDocument();
     expect(screen.getByRole('link', { name: 'Brew' })).toBeInTheDocument();
     expect(screen.getByRole('link', { name: 'Mix' })).toBeInTheDocument();
 
-    fireEvent.click(screen.getByRole('button', { name: /Hot V60/i }));
+    fireEvent.click(cardButton);
     expect(onClick).toHaveBeenCalledTimes(1);
   });
 

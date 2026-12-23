@@ -22,8 +22,22 @@ export function GlassCard({
   ariaLabel,
 }: GlassCardProps) {
   const reduced = useReducedMotion();
-  const refractClass = refract && !reduced ? 'liquid-refract' : '';
-  const baseClass = `glass-card rounded-2xl ${refractClass} ${className}`.trim();
+  const baseClass = `glass-card rounded-2xl ${className}`.trim();
+  const showSheen = refract && !reduced;
+
+  const content = (
+    <>
+      {showSheen && (
+        <span
+          aria-hidden="true"
+          className="pointer-events-none absolute inset-0 overflow-hidden rounded-[inherit]"
+        >
+          <span className="liquid-refract absolute -inset-3 block rounded-[inherit]" />
+        </span>
+      )}
+      <div className="relative z-10">{children}</div>
+    </>
+  );
 
   if (interactive || onClick) {
     return (
@@ -36,10 +50,10 @@ export function GlassCard({
         transition={{ type: 'spring', stiffness: 400, damping: 30 }}
         className={`block w-full min-h-[44px] text-left focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--accent)] ${baseClass}`}
       >
-        {children}
+        {content}
       </motion.button>
     );
   }
 
-  return <div className={baseClass}>{children}</div>;
+  return <div className={baseClass}>{content}</div>;
 }

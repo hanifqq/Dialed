@@ -59,7 +59,11 @@
 }
 
 .liquid-refract {
+  background:
+    radial-gradient(65% 80% at 18% 0%, rgba(255, 255, 255, 0.22) 0%, transparent 65%),
+    radial-gradient(55% 70% at 88% 100%, var(--accent-soft) 0%, transparent 70%);
   filter: url(#liquid-glass);
+  opacity: 0.85;
 }
 
 @supports not ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
@@ -80,6 +84,10 @@
   }
 
   .glass-card::after {
+    display: none;
+  }
+
+  .liquid-refract {
     display: none;
   }
 }

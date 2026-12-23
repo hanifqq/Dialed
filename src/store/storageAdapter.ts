@@ -1,4 +1,4 @@
-import { createDefaultState } from '../engine/defaults';
+import { createDefaultState, GRINDER_PRESETS } from '../engine/defaults';
 import type { BrewMethodId, DrinkId, PersistedStateV1 } from '../engine/types';
 
 export const STORAGE_KEY = 'dialed:v1';
@@ -75,7 +75,17 @@ function isValidPersistedStateV1(value: unknown): value is PersistedStateV1 {
     }
   }
 
-  return typeof value.preferences.grinder_id === 'string';
+  const grinderId = value.preferences.grinder_id;
+  const theme = value.preferences.theme;
+  const tempUnit = value.preferences.temp_unit;
+
+  const validGrinder =
+    typeof grinderId === 'string' &&
+    GRINDER_PRESETS.some((preset) => preset.id === grinderId);
+  const validTheme = theme === 'system' || theme === 'light' || theme === 'dark';
+  const validTempUnit = tempUnit === 'C' || tempUnit === 'F';
+
+  return validGrinder && validTheme && validTempUnit;
 }
 
 export function loadPersistedState(

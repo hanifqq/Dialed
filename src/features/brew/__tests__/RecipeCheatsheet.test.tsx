@@ -90,9 +90,11 @@ describe('BrewHomePage & RecipeCheatsheetPage (Task 8)', () => {
   test('tapping Japanese Iced V60 on BrewHomePage opens /brew/japanese-iced-v60 with 20g, 1:13.5, 170g hot water, and 100g server ice', () => {
     const { container } = renderBrewRoutes('/');
 
-    const refractCards = container.querySelectorAll('.liquid-refract');
-    expect(refractCards).toHaveLength(1);
-    expect(refractCards[0]).toHaveTextContent(/Hot V60/i);
+    const refractLayers = container.querySelectorAll('.liquid-refract');
+    expect(refractLayers).toHaveLength(1);
+    expect(refractLayers[0].closest('button')).toHaveTextContent(/Hot V60/i);
+    expect(refractLayers[0].closest('[aria-hidden="true"]')).not.toBeNull();
+    expect(refractLayers[0].textContent).toBe('');
 
     fireEvent.click(screen.getByRole('button', { name: /Japanese Iced V60/i }));
 

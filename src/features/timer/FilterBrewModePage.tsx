@@ -374,13 +374,17 @@ export function FilterBrewModePage({ onOpenTroubleshoot }: FilterBrewModePagePro
           <div className="flex min-h-[calc(100dvh-6rem)] flex-col justify-between gap-4">
             <div className="space-y-4">
               <div className="relative mx-auto flex h-64 w-64 items-center justify-center">
-                {/* Apply refraction strictly to the active timer bezel behind crisp numerals. */}
+                {/* Clip refraction sheen inside the bezel so borders and numerals stay crisp. */}
                 <div
                   aria-hidden="true"
-                  className={`glass-card absolute inset-0 rounded-full ${
-                    reduced ? '' : 'liquid-refract'
-                  }`}
-                />
+                  className="glass-card absolute inset-0 rounded-full"
+                >
+                  {!reduced && (
+                    <span className="pointer-events-none absolute inset-0 overflow-hidden rounded-[inherit]">
+                      <span className="liquid-refract absolute -inset-3 block rounded-[inherit]" />
+                    </span>
+                  )}
+                </div>
 
                 {isPrePourWarning && (
                   <motion.div

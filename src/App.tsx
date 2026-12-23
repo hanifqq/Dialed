@@ -27,6 +27,12 @@ function AppContent() {
 
   const isBrewTimerRoute = /^\/brew\/[^/]+\/timer\/?$/.test(location.pathname);
 
+  useEffect(() => {
+    setSettingsOpen(false);
+    setScienceOpen(false);
+    setTroubleshootTarget(null);
+  }, [location.pathname]);
+
   return (
     <>
       <Routes>

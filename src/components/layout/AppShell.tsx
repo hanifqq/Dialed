@@ -53,7 +53,7 @@ export function AppShell({
           <feDisplacementMap
             in="SourceGraphic"
             in2="noise"
-            scale={12}
+            scale={6}
             xChannelSelector="R"
             yChannelSelector="G"
           />

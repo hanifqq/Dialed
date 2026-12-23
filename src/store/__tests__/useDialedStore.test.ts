@@ -41,6 +41,22 @@ describe('loadPersistedState', () => {
     expect(loaded.methods.espresso.recipe).toEqual(defaults.methods.espresso.recipe);
     expect(loaded.drinks.americano.recipe).toEqual(defaults.drinks.americano.recipe);
   });
+
+  it('returns default state when preferences contain unknown grinder_id or invalid theme', () => {
+    const badGrinder = createDefaultState();
+    (badGrinder.preferences as unknown as Record<string, unknown>).grinder_id = 'unknown-grinder';
+    expect(
+      loadPersistedState(createMemoryStorage({ [STORAGE_KEY]: JSON.stringify(badGrinder) }))
+        .preferences.grinder_id,
+    ).toBe('timemore-c5-esp');
+
+    const badTheme = createDefaultState();
+    (badTheme.preferences as unknown as Record<string, unknown>).theme = 'neon';
+    expect(
+      loadPersistedState(createMemoryStorage({ [STORAGE_KEY]: JSON.stringify(badTheme) }))
+        .preferences.theme,
+    ).toBe('system');
+  });
 });
 
 describe('useDialedStore', () => {

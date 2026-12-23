@@ -259,13 +259,17 @@ export function EspressoBrewModePage({ onOpenTroubleshoot }: EspressoBrewModePag
           <div className="flex min-h-[calc(100dvh-6rem)] flex-col justify-between gap-4">
             <div className="space-y-4">
               <div className="relative mx-auto w-full rounded-3xl px-5 py-7">
-                {/* Apply refraction strictly to the active shot timer bezel behind crisp digits. */}
+                {/* Clip refraction sheen inside the bezel so borders and digits stay crisp. */}
                 <div
                   aria-hidden="true"
-                  className={`glass-card absolute inset-0 rounded-3xl ${
-                    reduced ? '' : 'liquid-refract'
-                  }`}
-                />
+                  className="glass-card absolute inset-0 rounded-3xl"
+                >
+                  {!reduced && (
+                    <span className="pointer-events-none absolute inset-0 overflow-hidden rounded-[inherit]">
+                      <span className="liquid-refract absolute -inset-3 block rounded-[inherit]" />
+                    </span>
+                  )}
+                </div>
                 <div className="relative z-10 flex flex-col items-center text-center">
                   <span
                     data-motion-tier="2"
