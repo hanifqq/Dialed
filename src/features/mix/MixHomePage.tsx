@@ -53,14 +53,16 @@ export function MixHomePage({ onOpenSettings }: MixHomePageProps) {
         {DRINK_ORDER.map((drinkId, index) => {
           const entry = drinks[drinkId];
           const build = calculateDrinkBuild(entry.recipe);
-          const shotCount =
-            entry.recipe.lock_mode === 'cup' && build.allowedCupSizes.length > 1
-              ? Math.max(1, Math.round(build.espressoG / entry.recipe.espresso_per_shot_g))
-              : entry.recipe.shot_count;
-          const shotLabel = `${shotCount} ${shotCount === 1 ? 'shot' : 'shots'}`;
+          const isFullCupLock =
+            entry.recipe.lock_mode === 'cup' && build.allowedCupSizes.length > 1;
+          const shotLabel = `${entry.recipe.shot_count} ${
+            entry.recipe.shot_count === 1 ? 'shot' : 'shots'
+          }`;
           const lockSummary =
             entry.recipe.lock_mode === 'cup'
-              ? `${entry.recipe.cup_size_oz} oz cup · ${shotLabel}`
+              ? `${entry.recipe.cup_size_oz} oz cup · ${
+                  isFullCupLock ? `${build.espressoG}g espresso` : shotLabel
+                }`
               : `${shotLabel} · ${build.cupLabel}`;
 
           return (

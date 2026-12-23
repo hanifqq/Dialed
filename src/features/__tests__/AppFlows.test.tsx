@@ -280,9 +280,50 @@ describe('Dialed AppFlows integration (Task 10)', () => {
     expect(document.documentElement.dataset.theme).toBe('dark');
 
     fireEvent.click(within(settingsDialog).getByRole('button', { name: /Science & Sources/i }));
+    expect(screen.queryByRole('dialog', { name: 'Settings' })).not.toBeInTheDocument();
     const scienceDialog = screen.getByRole('dialog', { name: /Science & Sources/i });
     for (const source of SCIENCE_SOURCES) {
       expect(within(scienceDialog).getByText(source.title)).toBeInTheDocument();
     }
+  });
+
+  test('Timer routes wrap TroubleshootSheet and UndoToast in data-theme="brew" without overriding light root theme', async () => {
+    useDialedStore.getState().updatePreferences({ theme: 'light' });
+    window.location.hash = '#/brew/hot-v60/timer';
+    render(<App />);
+
+    expect(document.documentElement.dataset.theme).toBe('light');
+
+    fireEvent.click(screen.getByRole('button', { name: /Start Brew/i }));
+    fireEvent.click(screen.getByRole('button', { name: /Finish Brew/i }));
+    fireEvent.click(screen.getByRole('button', { name: /Troubleshoot/i }));
+
+    const dialog = screen.getByRole('dialog', { name: /Troubleshoot/i });
+    expect(dialog.closest('[data-theme="brew"]')).not.toBeNull();
+
+    fireEvent.click(within(dialog).getAllByRole('button', { name: /Grind -3 clicks/i })[0]);
+    await waitFor(() => {
+      expect(screen.queryByRole('dialog', { name: /Troubleshoot/i })).not.toBeInTheDocument();
+    });
+
+    const toast = screen.getByRole('status');
+    expect(toast.closest('[data-theme="brew"]')).not.toBeNull();
+    expect(document.documentElement.dataset.theme).toBe('light');
+  });
+
+  test('MixHomePage shows espresso grams for full-cup lock drinks instead of extrapolated shot count', () => {
+    const latte = useDialedStore.getState().drinks['cafe-latte'].recipe;
+    useDialedStore.getState().updateDrinkRecipe('cafe-latte', {
+      ...latte,
+      lock_mode: 'cup',
+      cup_size_oz: 16,
+    });
+
+    window.location.hash = '#/mix';
+    render(<App />);
+
+    const latteCard = screen.getByRole('button', { name: /Cafe Latte/i });
+    expect(latteCard).toHaveTextContent(/16 oz cup · 93g espresso/i);
+    expect(latteCard).not.toHaveTextContent(/5 shots/i);
   });
 });
