@@ -1,5 +1,6 @@
 import { createDefaultState, GRINDER_PRESETS } from '../engine/defaults';
 import type { BrewMethodId, DrinkId, PersistedStateV1 } from '../engine/types';
+import { resolveInitialLanguage } from '../i18n/language';
 
 export const STORAGE_KEY = 'dialed:v1';
 
@@ -119,12 +120,16 @@ function isValidCustomPreset(value: unknown): boolean {
   const validMethodId =
     typeof value.method_id === 'string' &&
     REQUIRED_METHOD_IDS.includes(value.method_id as BrewMethodId);
+  if (!validMethodId) return false;
+  const expectedCategory = value.method_id === 'espresso' ? 'espresso' : 'filter';
   return (
     typeof value.id === 'string' &&
-    validMethodId &&
+    value.id.trim().length > 0 &&
     typeof value.name === 'string' &&
+    value.name.trim().length > 0 &&
     (value.note === undefined || typeof value.note === 'string') &&
     isRecord(value.recipe) &&
+    value.recipe.category === expectedCategory &&
     isFiniteNumber(value.created_at)
   );
 }
@@ -219,20 +224,31 @@ function isValidPersistedStateV1(value: unknown): value is PersistedStateV1 {
   return validGrinder && validTheme && validTempUnit && validLanguage;
 }
 
+function hydratePersistedDefaults(state: PersistedStateV1): PersistedStateV1 {
+  return {
+    ...state,
+    preferences: {
+      ...state.preferences,
+      language: resolveInitialLanguage(state.preferences.language),
+    },
+    custom_presets: (state.custom_presets ?? []).slice(0, 20),
+  };
+}
+
 export function loadPersistedState(
   adapter: StorageAdapter = browserStorageAdapter,
 ): PersistedStateV1 {
   const raw = adapter.getItem(STORAGE_KEY);
-  if (!raw) return createDefaultState();
+  if (!raw) return hydratePersistedDefaults(createDefaultState());
 
   try {
     const parsed: unknown = JSON.parse(raw);
     if (!isValidPersistedStateV1(parsed)) {
-      return createDefaultState();
+      return hydratePersistedDefaults(createDefaultState());
     }
-    return parsed;
+    return hydratePersistedDefaults(parsed);
   } catch {
-    return createDefaultState();
+    return hydratePersistedDefaults(createDefaultState());
   }
 }
 

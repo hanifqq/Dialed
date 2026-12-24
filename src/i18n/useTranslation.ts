@@ -2,19 +2,14 @@ import type { Language } from '../engine/types';
 import { useDialedStore } from '../store/useDialedStore';
 import { en, type TranslationKey } from './en';
 import { id } from './id';
+import { resolveInitialLanguage } from './language';
+
+export { resolveInitialLanguage };
 
 const DICTIONARIES: Record<Language, Record<TranslationKey, string>> = {
   en,
   id,
 };
-
-export function resolveInitialLanguage(stored?: unknown): Language {
-  if (stored === 'en' || stored === 'id') return stored;
-  if (typeof navigator !== 'undefined' && typeof navigator.language === 'string') {
-    return navigator.language.toLowerCase().startsWith('id') ? 'id' : 'en';
-  }
-  return 'en';
-}
 
 export function translate(
   lang: Language,

@@ -1,8 +1,12 @@
 import { create } from 'zustand';
+import { applyRoastDateNudge, type RoastDateNudge } from '../engine/beanEngine';
 import { getDefaultDrinkRecipe, getDefaultMethodRecipe } from '../engine/defaults';
+import { applyPresetToRecipe, type BuiltInPreset } from '../engine/presetsEngine';
 import { applyDrinkFix, applyMethodFix, type TroubleshootFix } from '../engine/troubleshootEngine';
 import type {
+  BeanProfile,
   BrewMethodId,
+  CustomPreset,
   DrinkId,
   DrinkRecipeConfig,
   EspressoRecipeConfig,
@@ -11,6 +15,7 @@ import type {
   RecipeConfig,
   UserPreferences,
 } from '../engine/types';
+import { resolveInitialLanguage } from '../i18n/language';
 import {
   browserStorageAdapter,
   loadPersistedState,
@@ -30,6 +35,7 @@ export interface DialedStoreState {
   methods: PersistedStateV1['methods'];
   drinks: PersistedStateV1['drinks'];
   preferences: UserPreferences;
+  custom_presets: CustomPreset[];
   undoToast: UndoToastState | null;
 }
 
@@ -38,6 +44,13 @@ export interface DialedStoreActions {
   resetMethod: (id: BrewMethodId) => void;
   recordBrewTime: (id: BrewMethodId, seconds: number) => void;
   clearMethodNote: (id: BrewMethodId) => void;
+  updateMethodBean: (id: BrewMethodId, bean: BeanProfile | undefined) => void;
+  syncBeanToAllMethods: (sourceId: BrewMethodId) => void;
+  updateMethodTastedNotes: (id: BrewMethodId, noteIds: string[]) => void;
+  applyRoastNudge: (id: BrewMethodId, nudge: RoastDateNudge) => void;
+  applyPreset: (id: BrewMethodId, preset: BuiltInPreset | CustomPreset) => void;
+  saveCustomPreset: (methodId: BrewMethodId, name: string, note?: string) => CustomPreset | null;
+  deleteCustomPreset: (presetId: string) => void;
   updateDrinkRecipe: (id: DrinkId, recipe: DrinkRecipeConfig) => void;
   resetDrink: (id: DrinkId) => void;
   clearDrinkNote: (id: DrinkId) => void;
@@ -51,7 +64,16 @@ export interface DialedStoreActions {
 
 export type DialedStore = DialedStoreState & DialedStoreActions;
 
+const BREW_METHOD_IDS: readonly BrewMethodId[] = [
+  'hot-v60',
+  'japanese-iced-v60',
+  'espresso',
+];
+const MAX_CUSTOM_PRESETS = 20;
+const MAX_NOTES = 6;
+
 let undoToastSeq = 0;
+let customPresetSeq = 0;
 
 function toPersistedState(state: DialedStoreState): PersistedStateV1 {
   return {
@@ -59,6 +81,19 @@ function toPersistedState(state: DialedStoreState): PersistedStateV1 {
     methods: state.methods,
     drinks: state.drinks,
     preferences: state.preferences,
+    custom_presets: state.custom_presets,
+  };
+}
+
+function normalizeNoteIds(noteIds: string[]): string[] {
+  return Array.from(new Set(noteIds)).slice(0, MAX_NOTES);
+}
+
+function cloneBeanProfile(bean: BeanProfile | undefined): BeanProfile | undefined {
+  if (!bean) return undefined;
+  return {
+    ...bean,
+    bag_notes: normalizeNoteIds(bean.bag_notes),
   };
 }
 
@@ -92,6 +127,7 @@ export const useDialedStore = create<DialedStore>((set, get) => ({
   methods: initialPersisted.methods,
   drinks: initialPersisted.drinks,
   preferences: initialPersisted.preferences,
+  custom_presets: initialPersisted.custom_presets ?? [],
   undoToast: null,
 
   updateMethodRecipe: (id, recipe) => {
@@ -110,6 +146,7 @@ export const useDialedStore = create<DialedStore>((set, get) => ({
     const nextMethods = updateMethodEntry(state.methods, id, defaultRecipe, {
       dial_in_note: '',
       last_recorded_time_s: null,
+      last_tasted_notes: [],
       updated_at: Date.now(),
     });
     const nextState: DialedStoreState = { ...state, methods: nextMethods };
@@ -122,6 +159,7 @@ export const useDialedStore = create<DialedStore>((set, get) => ({
     const current = state.methods[id];
     const nextMethods = updateMethodEntry(state.methods, id, current.recipe, {
       last_recorded_time_s: seconds,
+      last_tasted_notes: [],
       updated_at: Date.now(),
     });
     const nextState: DialedStoreState = { ...state, methods: nextMethods };
@@ -139,6 +177,128 @@ export const useDialedStore = create<DialedStore>((set, get) => ({
     const nextState: DialedStoreState = { ...state, methods: nextMethods };
     savePersistedState(toPersistedState(nextState));
     set({ methods: nextMethods });
+  },
+
+  updateMethodBean: (id, bean) => {
+    const state = get();
+    const current = state.methods[id];
+    const nextMethods = updateMethodEntry(state.methods, id, current.recipe, {
+      bean: cloneBeanProfile(bean),
+      updated_at: Date.now(),
+    });
+    const nextState: DialedStoreState = { ...state, methods: nextMethods };
+    savePersistedState(toPersistedState(nextState));
+    set({ methods: nextMethods });
+  },
+
+  syncBeanToAllMethods: (sourceId) => {
+    const state = get();
+    const sourceBean = state.methods[sourceId].meta.bean;
+    const now = Date.now();
+    let nextMethods = state.methods;
+    for (const methodId of BREW_METHOD_IDS) {
+      nextMethods = updateMethodEntry(nextMethods, methodId, nextMethods[methodId].recipe, {
+        bean: cloneBeanProfile(sourceBean),
+        updated_at: now,
+      });
+    }
+    const nextState: DialedStoreState = { ...state, methods: nextMethods };
+    savePersistedState(toPersistedState(nextState));
+    set({ methods: nextMethods });
+  },
+
+  updateMethodTastedNotes: (id, noteIds) => {
+    const state = get();
+    const current = state.methods[id];
+    const nextMethods = updateMethodEntry(state.methods, id, current.recipe, {
+      last_tasted_notes: normalizeNoteIds(noteIds),
+      updated_at: Date.now(),
+    });
+    const nextState: DialedStoreState = { ...state, methods: nextMethods };
+    savePersistedState(toPersistedState(nextState));
+    set({ methods: nextMethods });
+  },
+
+  applyRoastNudge: (id, nudge) => {
+    if (nudge.disabled) return;
+    const state = get();
+    const current = state.methods[id];
+    const snapshotRecipe = structuredClone(current.recipe);
+    const snapshotNote = current.meta.dial_in_note;
+    const lang = resolveInitialLanguage(state.preferences.language);
+    const applied = applyRoastDateNudge(
+      current.recipe,
+      nudge,
+      state.preferences.grinder_id,
+      lang,
+    );
+
+    const nextMethods = updateMethodEntry(state.methods, id, applied.recipe, {
+      dial_in_note: applied.note,
+      updated_at: Date.now(),
+    });
+    const nextState: DialedStoreState = { ...state, methods: nextMethods };
+    savePersistedState(toPersistedState(nextState));
+
+    undoToastSeq += 1;
+    set({
+      methods: nextMethods,
+      undoToast: {
+        id: undoToastSeq,
+        summary: applied.summary,
+        target: { type: 'method', id },
+        snapshotRecipe,
+        snapshotNote,
+      },
+    });
+  },
+
+  applyPreset: (id, preset) => {
+    const state = get();
+    const nextRecipe = applyPresetToRecipe(id, preset);
+    const nextMethods = updateMethodEntry(state.methods, id, nextRecipe, {
+      dial_in_note: '',
+      last_recorded_time_s: null,
+      last_tasted_notes: [],
+      updated_at: Date.now(),
+    });
+    const nextState: DialedStoreState = { ...state, methods: nextMethods };
+    savePersistedState(toPersistedState(nextState));
+    set({ methods: nextMethods });
+  },
+
+  saveCustomPreset: (methodId, name, note) => {
+    const state = get();
+    const trimmedName = name.trim();
+    if (!trimmedName || state.custom_presets.length >= MAX_CUSTOM_PRESETS) {
+      return null;
+    }
+
+    const now = Date.now();
+    customPresetSeq += 1;
+    const trimmedNote = note?.trim();
+    const preset: CustomPreset = {
+      id: `custom-${now}-${customPresetSeq}`,
+      method_id: methodId,
+      name: trimmedName,
+      ...(trimmedNote ? { note: trimmedNote } : {}),
+      recipe: structuredClone(state.methods[methodId].recipe),
+      created_at: now,
+    };
+
+    const nextPresets = [...state.custom_presets, preset];
+    const nextState: DialedStoreState = { ...state, custom_presets: nextPresets };
+    savePersistedState(toPersistedState(nextState));
+    set({ custom_presets: nextPresets });
+    return preset;
+  },
+
+  deleteCustomPreset: (presetId) => {
+    const state = get();
+    const nextPresets = state.custom_presets.filter((preset) => preset.id !== presetId);
+    const nextState: DialedStoreState = { ...state, custom_presets: nextPresets };
+    savePersistedState(toPersistedState(nextState));
+    set({ custom_presets: nextPresets });
   },
 
   updateDrinkRecipe: (id, recipe) => {
@@ -199,7 +359,8 @@ export const useDialedStore = create<DialedStore>((set, get) => ({
     const current = state.methods[id];
     const snapshotRecipe = structuredClone(current.recipe);
     const snapshotNote = current.meta.dial_in_note;
-    const applied = applyMethodFix(current.recipe, fix, state.preferences.grinder_id);
+    const lang = resolveInitialLanguage(state.preferences.language);
+    const applied = applyMethodFix(current.recipe, fix, state.preferences.grinder_id, lang);
 
     const nextMethods = updateMethodEntry(state.methods, id, applied.recipe, {
       dial_in_note: applied.note,
@@ -226,7 +387,8 @@ export const useDialedStore = create<DialedStore>((set, get) => ({
     const current = state.drinks[id];
     const snapshotRecipe = structuredClone(current.recipe);
     const snapshotNote = current.meta.dial_in_note;
-    const applied = applyDrinkFix(current.recipe, fix);
+    const lang = resolveInitialLanguage(state.preferences.language);
+    const applied = applyDrinkFix(current.recipe, fix, lang);
 
     const nextDrinks: PersistedStateV1['drinks'] = {
       ...state.drinks,
@@ -295,6 +457,7 @@ export const useDialedStore = create<DialedStore>((set, get) => ({
       methods: hydrated.methods,
       drinks: hydrated.drinks,
       preferences: hydrated.preferences,
+      custom_presets: hydrated.custom_presets ?? [],
       undoToast: null,
     });
   },

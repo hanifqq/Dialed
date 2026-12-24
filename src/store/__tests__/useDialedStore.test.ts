@@ -1,6 +1,12 @@
 import { beforeEach, describe, expect, it } from 'vitest';
+import { getRoastDateNudges, getTodayLocalIso } from '../../engine/beanEngine';
 import { createDefaultState } from '../../engine/defaults';
-import { getMethodTroubleshootSymptoms } from '../../engine/troubleshootEngine';
+import { getBuiltInPresetById } from '../../engine/presetsEngine';
+import {
+  getDrinkTroubleshootSymptoms,
+  getMethodTroubleshootSymptoms,
+} from '../../engine/troubleshootEngine';
+import type { BeanProfile } from '../../engine/types';
 import {
   loadPersistedState,
   STORAGE_KEY,
@@ -29,7 +35,8 @@ describe('loadPersistedState', () => {
 
     expect(loaded.version).toBe(1);
     expect(loaded.methods['hot-v60'].recipe).toEqual(defaults.methods['hot-v60'].recipe);
-    expect(loaded.preferences).toEqual(defaults.preferences);
+    expect(loaded.preferences).toEqual({ ...defaults.preferences, language: 'en' });
+    expect(loaded.custom_presets).toEqual([]);
   });
 
   it('returns default state when storage contains wrong version JSON', () => {
@@ -68,8 +75,8 @@ describe('loadPersistedState', () => {
 
     expect(loaded.methods['hot-v60'].recipe.dose_g).toBe(19);
     expect(loaded.drinks['cafe-latte'].recipe.shot_count).toBe(1);
-    expect(loaded.preferences.language).toBeUndefined();
-    expect(loaded.custom_presets).toBeUndefined();
+    expect(loaded.preferences.language).toBe('en');
+    expect(loaded.custom_presets).toEqual([]);
   });
 
   it('loads valid optional v2 fields intact', () => {
@@ -119,7 +126,58 @@ describe('loadPersistedState', () => {
     expect(
       loadPersistedState(createMemoryStorage({ [STORAGE_KEY]: JSON.stringify(badLang) }))
         .preferences.language,
-    ).toBeUndefined();
+    ).toBe('en');
+  });
+
+  it('hydrates preferences.language from navigator.language when absent', () => {
+    const originalDescriptor = Object.getOwnPropertyDescriptor(window.navigator, 'language');
+    try {
+      Object.defineProperty(window.navigator, 'language', {
+        value: 'id-ID',
+        configurable: true,
+      });
+      const legacy = createDefaultState();
+      const loaded = loadPersistedState(
+        createMemoryStorage({ [STORAGE_KEY]: JSON.stringify(legacy) }),
+      );
+      expect(loaded.preferences.language).toBe('id');
+    } finally {
+      if (originalDescriptor) {
+        Object.defineProperty(window.navigator, 'language', originalDescriptor);
+      }
+    }
+  });
+
+  it('validates custom_presets on load and rejects malformed entries', () => {
+    const badPresetState = createDefaultState();
+    badPresetState.custom_presets = [
+      {
+        id: 'bad-1',
+        method_id: 'hot-v60',
+        name: '   ',
+        recipe: badPresetState.methods['hot-v60'].recipe,
+        created_at: Date.now(),
+      },
+    ];
+    const loadedBad = loadPersistedState(
+      createMemoryStorage({ [STORAGE_KEY]: JSON.stringify(badPresetState) }),
+    );
+    expect(loadedBad.custom_presets).toEqual([]);
+
+    const mismatchState = createDefaultState();
+    mismatchState.custom_presets = [
+      {
+        id: 'bad-2',
+        method_id: 'espresso',
+        name: 'Mismatched',
+        recipe: mismatchState.methods['hot-v60'].recipe,
+        created_at: Date.now(),
+      },
+    ];
+    const loadedMismatch = loadPersistedState(
+      createMemoryStorage({ [STORAGE_KEY]: JSON.stringify(mismatchState) }),
+    );
+    expect(loadedMismatch.custom_presets).toEqual([]);
   });
 });
 
@@ -223,5 +281,243 @@ describe('useDialedStore', () => {
     expect(resetState.recipe).toEqual(defaults.methods['hot-v60'].recipe);
     expect(resetState.meta.dial_in_note).toBe('');
     expect(resetState.meta.last_recorded_time_s).toBeNull();
+    expect(resetState.meta.last_tasted_notes).toEqual([]);
+  });
+
+  it('updateMethodBean and syncBeanToAllMethods deep-clone bean across all 3 methods', () => {
+    const bean: BeanProfile = {
+      name: 'Gayo Pantan Musara',
+      roast_date: getTodayLocalIso(),
+      roast_level: 'light',
+      bag_notes: ['blueberry', 'jasmine', 'honey'],
+    };
+
+    useDialedStore.getState().updateMethodBean('hot-v60', bean);
+    useDialedStore.getState().syncBeanToAllMethods('hot-v60');
+
+    const afterSync = useDialedStore.getState().methods;
+    expect(afterSync['hot-v60'].meta.bean).toEqual(bean);
+    expect(afterSync['japanese-iced-v60'].meta.bean).toEqual(bean);
+    expect(afterSync.espresso.meta.bean).toEqual(bean);
+
+    expect(afterSync['japanese-iced-v60'].meta.bean).not.toBe(
+      afterSync['hot-v60'].meta.bean,
+    );
+    expect(afterSync.espresso.meta.bean?.bag_notes).not.toBe(
+      afterSync['hot-v60'].meta.bean?.bag_notes,
+    );
+
+    useDialedStore.getState().updateMethodBean('hot-v60', {
+      ...bean,
+      name: 'Changed Bean',
+      bag_notes: ['cocoa'],
+    });
+    expect(useDialedStore.getState().methods['japanese-iced-v60'].meta.bean?.name).toBe(
+      'Gayo Pantan Musara',
+    );
+    expect(useDialedStore.getState().methods.espresso.meta.bean?.bag_notes).toEqual([
+      'blueberry',
+      'jasmine',
+      'honey',
+    ]);
+  });
+
+  it('updateMethodTastedNotes caps at 6 unique IDs', () => {
+    useDialedStore
+      .getState()
+      .updateMethodTastedNotes('hot-v60', [
+        'blueberry',
+        'jasmine',
+        'blueberry',
+        'lemon',
+        'honey',
+        'cocoa',
+        'caramelized',
+        'rose',
+      ]);
+
+    expect(useDialedStore.getState().methods['hot-v60'].meta.last_tasted_notes).toEqual([
+      'blueberry',
+      'jasmine',
+      'lemon',
+      'honey',
+      'cocoa',
+      'caramelized',
+    ]);
+  });
+
+  it('recordBrewTime clears last_tasted_notes while applyMethodTroubleshoot preserves it', () => {
+    const store = useDialedStore.getState();
+    store.updateMethodTastedNotes('hot-v60', ['sour-aromatics', 'citric-acid']);
+    expect(useDialedStore.getState().methods['hot-v60'].meta.last_tasted_notes).toEqual([
+      'sour-aromatics',
+      'citric-acid',
+    ]);
+
+    useDialedStore.getState().recordBrewTime('hot-v60', 155);
+    expect(useDialedStore.getState().methods['hot-v60'].meta.last_tasted_notes).toEqual([]);
+
+    useDialedStore.getState().updateMethodTastedNotes('hot-v60', ['burnt', 'bitter']);
+    useDialedStore.getState().updatePreferences({ language: 'id' });
+    const recipe = useDialedStore.getState().methods['hot-v60'].recipe;
+    const symptoms = getMethodTroubleshootSymptoms(recipe, 'timemore-c5-esp', 155, 'id');
+    const bitterSymptom = symptoms.find((s) => s.id === 'hot-v60-too-bitter')!;
+    useDialedStore
+      .getState()
+      .applyMethodTroubleshoot('hot-v60', bitterSymptom.fixes[0], bitterSymptom.title);
+
+    const afterFix = useDialedStore.getState().methods['hot-v60'];
+    expect(afterFix.meta.last_tasted_notes).toEqual(['burnt', 'bitter']);
+    expect(afterFix.meta.dial_in_note).toContain('Terlalu pahit');
+  });
+
+  it('resetMethod preserves meta.bean and custom_presets while clearing preset_id, bloom_duration_s, and last_tasted_notes', () => {
+    const kasuya = getBuiltInPresetById('kasuya-4-6')!;
+    const bean: BeanProfile = {
+      name: 'Guji Natural',
+      roast_date: getTodayLocalIso(),
+      roast_level: 'light',
+      bag_notes: ['strawberry'],
+    };
+
+    useDialedStore.getState().updateMethodBean('hot-v60', bean);
+    useDialedStore.getState().applyPreset('hot-v60', kasuya);
+    useDialedStore.getState().saveCustomPreset('hot-v60', 'My Kasuya', 'Sweet cup');
+    useDialedStore.getState().updateMethodRecipe('hot-v60', {
+      ...useDialedStore.getState().methods['hot-v60'].recipe,
+      bloom_duration_s: 60,
+    });
+    useDialedStore.getState().recordBrewTime('hot-v60', 210);
+    useDialedStore.getState().updateMethodTastedNotes('hot-v60', ['honey']);
+
+    useDialedStore.getState().resetMethod('hot-v60');
+
+    const reset = useDialedStore.getState().methods['hot-v60'];
+    expect(reset.recipe.preset_id).toBeUndefined();
+    expect(reset.recipe.custom_pour_schedule).toBeUndefined();
+    expect(reset.recipe.bloom_duration_s).toBeUndefined();
+    expect(reset.meta.last_tasted_notes).toEqual([]);
+    expect(reset.meta.last_recorded_time_s).toBeNull();
+    expect(reset.meta.dial_in_note).toBe('');
+    expect(reset.meta.bean).toEqual(bean);
+    expect(useDialedStore.getState().custom_presets).toHaveLength(1);
+    expect(useDialedStore.getState().custom_presets[0].name).toBe('My Kasuya');
+  });
+
+  it('applyRoastNudge updates recipe + undoToast and undoLastTroubleshoot restores exact prior recipe & note', () => {
+    const bean: BeanProfile = {
+      name: 'Fresh Ethiopia',
+      roast_date: getTodayLocalIso(),
+      roast_level: 'light',
+      bag_notes: [],
+    };
+    useDialedStore.getState().updateMethodBean('hot-v60', bean);
+    useDialedStore.getState().updateMethodTastedNotes('hot-v60', ['jasmine']);
+    const beforeRecipe = structuredClone(useDialedStore.getState().methods['hot-v60'].recipe);
+    const beforeNote = useDialedStore.getState().methods['hot-v60'].meta.dial_in_note;
+
+    const nudges = getRoastDateNudges(beforeRecipe, bean, 'timemore-c5-esp', 'en');
+    expect(nudges).toHaveLength(1);
+    useDialedStore.getState().applyRoastNudge('hot-v60', nudges[0]);
+
+    const afterNudge = useDialedStore.getState();
+    expect(afterNudge.methods['hot-v60'].recipe.bloom_duration_s).toBe(60);
+    expect(afterNudge.methods['hot-v60'].meta.dial_in_note).toContain('Extend bloom to 60s');
+    expect(afterNudge.methods['hot-v60'].meta.last_tasted_notes).toEqual(['jasmine']);
+    expect(afterNudge.undoToast).not.toBeNull();
+
+    useDialedStore.getState().undoLastTroubleshoot();
+
+    const afterUndo = useDialedStore.getState();
+    expect(afterUndo.methods['hot-v60'].recipe).toEqual(beforeRecipe);
+    expect(afterUndo.methods['hot-v60'].meta.dial_in_note).toBe(beforeNote);
+    expect(afterUndo.undoToast).toBeNull();
+  });
+
+  it('saveCustomPreset, applyPreset, deleteCustomPreset enforce blank check and max-20 cap', () => {
+    const bean: BeanProfile = {
+      name: 'Kintamani',
+      roast_date: getTodayLocalIso(),
+      roast_level: 'medium',
+      bag_notes: ['orange'],
+    };
+    useDialedStore.getState().updateMethodBean('hot-v60', bean);
+    useDialedStore.getState().recordBrewTime('hot-v60', 160);
+    useDialedStore.getState().updateMethodTastedNotes('hot-v60', ['orange']);
+
+    expect(useDialedStore.getState().saveCustomPreset('hot-v60', '   ')).toBeNull();
+
+    const current = useDialedStore.getState().methods['hot-v60'].recipe;
+    useDialedStore.getState().updateMethodRecipe('hot-v60', { ...current, dose_g: 21 });
+    const saved = useDialedStore.getState().saveCustomPreset('hot-v60', '  Mikael Jasin V60  ', '  Clean  ');
+    expect(saved).not.toBeNull();
+    expect(saved?.name).toBe('Mikael Jasin V60');
+    expect(saved?.note).toBe('Clean');
+
+    // Mutating store recipe after saving does not mutate saved custom preset
+    useDialedStore.getState().updateMethodRecipe('hot-v60', { ...current, dose_g: 15 });
+    expect(useDialedStore.getState().custom_presets[0].recipe.dose_g).toBe(21);
+
+    // Apply saved custom preset preserves bean and clears brew time & tasted notes
+    useDialedStore.getState().applyPreset('hot-v60', saved!);
+    const appliedState = useDialedStore.getState().methods['hot-v60'];
+    expect(appliedState.recipe.dose_g).toBe(21);
+    expect(appliedState.recipe.preset_id).toBe(saved!.id);
+    expect(appliedState.meta.bean).toEqual(bean);
+    expect(appliedState.meta.last_recorded_time_s).toBeNull();
+    expect(appliedState.meta.last_tasted_notes).toEqual([]);
+
+    // Persisted synchronously in dialed:v1
+    const raw = window.localStorage.getItem(STORAGE_KEY);
+    expect(JSON.parse(raw!).custom_presets).toHaveLength(1);
+
+    // Fill up to 20 presets total and verify 21st returns null
+    for (let i = 2; i <= 20; i++) {
+      expect(useDialedStore.getState().saveCustomPreset('hot-v60', `Preset ${i}`)).not.toBeNull();
+    }
+    expect(useDialedStore.getState().custom_presets).toHaveLength(20);
+    expect(useDialedStore.getState().saveCustomPreset('hot-v60', 'Preset 21')).toBeNull();
+
+    // Delete removes preset and frees a slot
+    useDialedStore.getState().deleteCustomPreset(saved!.id);
+    expect(useDialedStore.getState().custom_presets).toHaveLength(19);
+    expect(useDialedStore.getState().saveCustomPreset('hot-v60', 'Preset 21')).not.toBeNull();
+  });
+
+  it('resetDrink restores defaults and applyDrinkTroubleshoot passes preferences.language', () => {
+    const defaults = createDefaultState();
+    useDialedStore.getState().updatePreferences({ language: 'id' });
+    const latte = useDialedStore.getState().drinks['cafe-latte'].recipe;
+    useDialedStore.getState().updateDrinkRecipe('cafe-latte', {
+      ...latte,
+      espresso_g: 42,
+      ratio_override: 4.2,
+      ice_g: 120,
+      syrup_g: 10,
+      scale_mode: 'fit_cup',
+    });
+
+    const symptoms = getDrinkTroubleshootSymptoms(
+      useDialedStore.getState().drinks['cafe-latte'].recipe,
+      'id',
+    );
+    const strongSymptom = symptoms.find((s) => s.id === 'drink-too-strong')!;
+    useDialedStore
+      .getState()
+      .applyDrinkTroubleshoot('cafe-latte', strongSymptom.fixes[0], strongSymptom.title);
+
+    expect(useDialedStore.getState().drinks['cafe-latte'].meta.dial_in_note).toContain(
+      'Terlalu kuat',
+    );
+
+    useDialedStore.getState().resetDrink('cafe-latte');
+    const resetLatte = useDialedStore.getState().drinks['cafe-latte'];
+    expect(resetLatte.recipe).toEqual(defaults.drinks['cafe-latte'].recipe);
+    expect(resetLatte.recipe.espresso_g).toBeUndefined();
+    expect(resetLatte.recipe.ratio_override).toBeUndefined();
+    expect(resetLatte.recipe.ice_g).toBeUndefined();
+    expect(resetLatte.recipe.syrup_g).toBeUndefined();
+    expect(resetLatte.recipe.scale_mode).toBeUndefined();
+    expect(resetLatte.meta.dial_in_note).toBe('');
   });
 });
