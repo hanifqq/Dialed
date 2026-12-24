@@ -277,4 +277,35 @@ describe('drinkCalculator', () => {
     expect(build.strengthLabel).toBe('Lebih Susu');
     expect(build.layers[1].label).toBe('Susu Steam');
   });
+
+  it('is idempotent for solveProportionalEspressoForCup and solveEspressoForCupRatio on iced auto-ice drinks', () => {
+    const icedLatte = {
+      ...getDefaultDrinkRecipe('cafe-latte'),
+      mode: 'iced' as const,
+      scale_mode: 'fit_cup' as const,
+      cup_size_oz: 12 as const,
+      espresso_g: 36,
+    };
+
+    const solvedProp1 = solveProportionalEspressoForCup(icedLatte);
+    const solvedProp2 = solveProportionalEspressoForCup({ ...icedLatte, espresso_g: solvedProp1 });
+    expect(solvedProp2).toBe(solvedProp1);
+
+    const solvedRatio1 = solveEspressoForCupRatio(icedLatte, 2.5);
+    const solvedRatio2 = solveEspressoForCupRatio({ ...icedLatte, espresso_g: solvedRatio1 }, 2.5);
+    expect(solvedRatio2).toBe(solvedRatio1);
+  });
+
+  it('preserves 1.75 ratio_override precision on iced-shaken-espresso', () => {
+    const recipe = {
+      ...getDefaultDrinkRecipe('iced-shaken-espresso'),
+      scale_mode: 'ratio_locked' as const,
+      espresso_g: 36,
+      ratio_override: 1.75,
+    };
+
+    const build = calculateDrinkBuild(recipe);
+    expect(build.effectiveRatio).toBe(1.75);
+    expect(build.layers.find((l) => l.ingredient === 'milk')?.amountG).toBe(63);
+  });
 });

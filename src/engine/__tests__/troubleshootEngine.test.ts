@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { getDefaultDrinkRecipe, getDefaultMethodRecipe } from '../defaults';
-import { DRINK_RATIO_BOUNDS } from '../drinkCalculator';
+import { calculateDrinkBuild, DRINK_RATIO_BOUNDS } from '../drinkCalculator';
+import { applyPresetToRecipe, getBuiltInPresetById } from '../presetsEngine';
 import {
   applyDrinkFix,
   applyMethodFix,
@@ -251,6 +252,24 @@ describe('troubleshootEngine', () => {
       const fcApplied = applyDrinkFix(fitCup, fcStrong.fixes[0]);
       expect(fcApplied.recipe.espresso_g).toBe(30);
     });
+
+    it('keeps fit_cup Espresso +6g on 8 oz iced-shaken-espresso at 44g strictly below overflow', () => {
+      const shaken = {
+        ...getDefaultDrinkRecipe('iced-shaken-espresso'),
+        scale_mode: 'fit_cup' as const,
+        cup_size_oz: 8 as const,
+        espresso_g: 44,
+      };
+      const symptoms = getDrinkTroubleshootSymptoms(shaken);
+      const tooMilky = symptoms.find((s) => s.id === 'drink-too-milky')!;
+      const plus6Fix = tooMilky.fixes.find((f) => f.kind === 'espresso_g')!;
+      expect(plus6Fix.disabled).toBe(false);
+
+      const applied = applyDrinkFix(shaken, plus6Fix);
+      const build = calculateDrinkBuild(applied.recipe);
+      expect(applied.recipe.espresso_g).toBe(47);
+      expect(build.isOverflow).toBe(false);
+    });
   });
 
   describe('SCA-linked channeling and stale symptoms + bloom_duration + ID localization', () => {
@@ -288,6 +307,27 @@ describe('troubleshootEngine', () => {
         .find((s) => s.id === 'hot-v60-stale')!
         .fixes.find((f) => f.kind === 'bloom_duration')!;
       expect(afterBloomFix.disabled).toBe(true);
+    });
+
+    it('detaches custom_pour_schedule and preset_id when applying Pour count -1 on kasuya-4-6', () => {
+      const kasuya = getBuiltInPresetById('kasuya-4-6')!;
+      const presetRecipe = applyPresetToRecipe('hot-v60', kasuya);
+
+      const symptoms = getMethodTroubleshootSymptoms(presetRecipe, 'generic-microns', null);
+      const channeling = symptoms.find((s) => s.id === 'hot-v60-channeling')!;
+      const pourMinusFix = channeling.fixes.find((f) => f.kind === 'pour_count')!;
+
+      expect(pourMinusFix.disabled).toBe(false);
+      const applied = applyMethodFix(presetRecipe, pourMinusFix, 'generic-microns');
+      expect(applied.recipe.category).toBe('filter');
+      if (applied.recipe.category === 'filter') {
+        expect(applied.recipe.pour_count).toBe(4);
+        expect(applied.recipe.preset_id).toBeNull();
+        expect(applied.recipe.custom_pour_schedule).toBeUndefined();
+        expect(applied.recipe.base_drawdown_min_s).toBeUndefined();
+        expect(applied.recipe.base_drawdown_max_s).toBeUndefined();
+      }
+      expect(applied.summary).toContain('5 -> 4');
     });
 
     it('localizes method and drink symptoms in Bahasa Indonesia without em dashes', () => {

@@ -1,11 +1,10 @@
 import { PARAMETER_BOUNDS } from './defaults';
 import {
+  calculateDrinkBuild,
   DRINK_EDIT_BOUNDS,
   DRINK_RATIO_BOUNDS,
   getAutoIceG,
   getAutoSyrupG,
-  getEffectiveDrinkScaleMode,
-  getEffectiveEspressoG,
   TARGET_FILL_ML,
 } from './drinkCalculator';
 import { calculateFilterBrew } from './filterCalculator';
@@ -565,8 +564,10 @@ function computeNextMethodValue(
 
   if (recipe.category === 'filter') {
     if (kind === 'pour_count') {
-      const nextCount = clamp(recipe.pour_count + delta, 3, 5) as PourCount;
-      return { changed: nextCount !== recipe.pour_count, nextValue: nextCount };
+      const currentPours = recipe.custom_pour_schedule?.length ?? recipe.pour_count;
+      const nextCount = clamp(currentPours + delta, 3, 5) as PourCount;
+      const moved = delta > 0 ? nextCount > currentPours : nextCount < currentPours;
+      return { changed: moved, nextValue: nextCount };
     }
     if (kind === 'bloom_duration') {
       const currentBloom = getEffectiveFilterBloomS(recipe);
@@ -767,14 +768,22 @@ function applyFilterFix(
       };
     }
     case 'pour_count': {
+      const currentPours = recipe.custom_pour_schedule?.length ?? recipe.pour_count;
       const nextCount = nextValue as PourCount;
       return {
-        recipe: { ...recipe, pour_count: nextCount },
+        recipe: {
+          ...recipe,
+          pour_count: nextCount,
+          preset_id: null,
+          custom_pour_schedule: undefined,
+          base_drawdown_min_s: undefined,
+          base_drawdown_max_s: undefined,
+        },
         ...formatMethodNoteAndSummary(
           prefix,
           fix.label,
           lang === 'id' ? 'Jumlah pour' : 'Pour count',
-          String(recipe.pour_count),
+          String(currentPours),
           String(nextCount),
           lang,
         ),
@@ -951,21 +960,26 @@ function getFitCupMaxEspresso(recipe: DrinkRecipeConfig): number {
       ? recipe.cup_size_oz
       : 12;
   const targetFillMl = TARGET_FILL_ML[cupSize];
-  const currentEspresso = getEffectiveEspressoG(recipe);
-  const iceG =
-    mode === 'iced'
-      ? clamp(recipe.ice_g ?? getAutoIceG(currentEspresso), DRINK_EDIT_BOUNDS.ice_g.min, DRINK_EDIT_BOUNDS.ice_g.max)
-      : 0;
-  const syrupG =
-    recipe.id === 'iced-shaken-espresso'
-      ? clamp(recipe.syrup_g ?? getAutoSyrupG(currentEspresso), DRINK_EDIT_BOUNDS.syrup_g.min, DRINK_EDIT_BOUNDS.syrup_g.max)
-      : 0;
-  return clamp(targetFillMl - iceG - syrupG - 1, DRINK_EDIT_BOUNDS.espresso_g.min, DRINK_EDIT_BOUNDS.espresso_g.max);
+
+  for (let e = DRINK_EDIT_BOUNDS.espresso_g.max; e >= DRINK_EDIT_BOUNDS.espresso_g.min; e--) {
+    const iceG =
+      mode === 'iced'
+        ? clamp(recipe.ice_g ?? getAutoIceG(e), DRINK_EDIT_BOUNDS.ice_g.min, DRINK_EDIT_BOUNDS.ice_g.max)
+        : 0;
+    const syrupG =
+      recipe.id === 'iced-shaken-espresso'
+        ? clamp(recipe.syrup_g ?? getAutoSyrupG(e), DRINK_EDIT_BOUNDS.syrup_g.min, DRINK_EDIT_BOUNDS.syrup_g.max)
+        : 0;
+    if (e + iceG + syrupG < targetFillMl) {
+      return e;
+    }
+  }
+
+  return DRINK_EDIT_BOUNDS.espresso_g.min;
 }
 
 function getNextEspressoG(recipe: DrinkRecipeConfig, delta: number): number {
-  const current = getEffectiveEspressoG(recipe);
-  const scaleMode = getEffectiveDrinkScaleMode(recipe);
+  const { espressoG: current, scaleMode } = calculateDrinkBuild(recipe);
   const maxAllowed =
     scaleMode === 'fit_cup'
       ? getFitCupMaxEspresso(recipe)
@@ -978,8 +992,7 @@ export function getDrinkTroubleshootSymptoms(
   lang: Language = 'en',
 ): TroubleshootSymptom[] {
   const bounds = DRINK_RATIO_BOUNDS[recipe.id];
-  const scaleMode = getEffectiveDrinkScaleMode(recipe);
-  const currentEspresso = getEffectiveEspressoG(recipe);
+  const { scaleMode, espressoG: currentEspresso } = calculateDrinkBuild(recipe, lang);
   const currentRatio = recipe.ratio_override ?? bounds.defaultRatio;
   const upRatio = clamp(
     round2(currentRatio + bounds.step),
@@ -1180,7 +1193,7 @@ export function applyDrinkFix(
   }
 
   if (fix.kind === 'espresso_g') {
-    const currentEspresso = getEffectiveEspressoG(recipe);
+    const { espressoG: currentEspresso } = calculateDrinkBuild(recipe, lang);
     const nextEspresso = getNextEspressoG(recipe, fix.delta);
     return {
       recipe: { ...recipe, espresso_g: nextEspresso },

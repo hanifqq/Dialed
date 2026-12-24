@@ -183,6 +183,10 @@ function round1(value: number): number {
   return Math.round(value * 10) / 10;
 }
 
+function round2(value: number): number {
+  return Math.round(value * 100) / 100;
+}
+
 function clampShotCount(shotCount: ShotCount, allowed: ShotCount[]): ShotCount {
   if (allowed.includes(shotCount)) return shotCount;
   return shotCount < allowed[0] ? allowed[0] : allowed[allowed.length - 1];
@@ -193,8 +197,22 @@ export function getEffectiveDrinkScaleMode(recipe: DrinkRecipeConfig): DrinkScal
 }
 
 export function getEffectiveEspressoG(recipe: DrinkRecipeConfig): number {
-  const raw = recipe.espresso_g ?? recipe.shot_count * recipe.espresso_per_shot_g;
-  return clamp(Math.round(raw), DRINK_EDIT_BOUNDS.espresso_g.min, DRINK_EDIT_BOUNDS.espresso_g.max);
+  if (recipe.espresso_g !== undefined) {
+    return clamp(
+      Math.round(recipe.espresso_g),
+      DRINK_EDIT_BOUNDS.espresso_g.min,
+      DRINK_EDIT_BOUNDS.espresso_g.max,
+    );
+  }
+  const clampedShots = clampShotCount(
+    recipe.shot_count,
+    DRINK_RATIO_BOUNDS[recipe.id].allowedShotCounts,
+  );
+  return clamp(
+    Math.round(clampedShots * recipe.espresso_per_shot_g),
+    DRINK_EDIT_BOUNDS.espresso_g.min,
+    DRINK_EDIT_BOUNDS.espresso_g.max,
+  );
 }
 
 export function getAutoIceG(espressoG: number): number {
@@ -214,52 +232,50 @@ function getEffectiveCupSizeForFit(recipe: DrinkRecipeConfig): CupSizeOz {
   return 12;
 }
 
-export function solveEspressoForCupRatio(recipe: DrinkRecipeConfig, targetRatio: number): number {
+function solveBestEspressoForCupRatio(recipe: DrinkRecipeConfig, targetRatio: number): number {
   const mode = recipe.available_modes.includes(recipe.mode)
     ? recipe.mode
     : recipe.available_modes[0];
   const cupSize = getEffectiveCupSizeForFit(recipe);
   const targetFillMl = TARGET_FILL_ML[cupSize];
-  const currentEspresso = getEffectiveEspressoG(recipe);
-  const iceG =
-    mode === 'iced'
-      ? clamp(recipe.ice_g ?? getAutoIceG(currentEspresso), DRINK_EDIT_BOUNDS.ice_g.min, DRINK_EDIT_BOUNDS.ice_g.max)
-      : 0;
-  const syrupG =
-    recipe.id === 'iced-shaken-espresso'
-      ? clamp(recipe.syrup_g ?? getAutoSyrupG(currentEspresso), DRINK_EDIT_BOUNDS.syrup_g.min, DRINK_EDIT_BOUNDS.syrup_g.max)
-      : 0;
-  const safeRatio = clamp(targetRatio, DRINK_EDIT_BOUNDS.ratio_override.min, DRINK_EDIT_BOUNDS.ratio_override.max);
-  const solved = Math.round((targetFillMl - iceG - syrupG) / (1 + safeRatio));
-  return clamp(solved, DRINK_EDIT_BOUNDS.espresso_g.min, DRINK_EDIT_BOUNDS.espresso_g.max);
+  const safeRatio = clamp(
+    targetRatio,
+    DRINK_EDIT_BOUNDS.ratio_override.min,
+    DRINK_EDIT_BOUNDS.ratio_override.max,
+  );
+
+  let bestE: number | null = null;
+  let bestDiff = Infinity;
+
+  for (let e = DRINK_EDIT_BOUNDS.espresso_g.min; e <= DRINK_EDIT_BOUNDS.espresso_g.max; e++) {
+    const iceG =
+      mode === 'iced'
+        ? clamp(recipe.ice_g ?? getAutoIceG(e), DRINK_EDIT_BOUNDS.ice_g.min, DRINK_EDIT_BOUNDS.ice_g.max)
+        : 0;
+    const syrupG =
+      recipe.id === 'iced-shaken-espresso'
+        ? clamp(recipe.syrup_g ?? getAutoSyrupG(e), DRINK_EDIT_BOUNDS.syrup_g.min, DRINK_EDIT_BOUNDS.syrup_g.max)
+        : 0;
+    const liquidG = targetFillMl - e - iceG - syrupG;
+    if (liquidG <= 0) continue;
+
+    const diff = Math.abs(liquidG - e * safeRatio);
+    if (diff < bestDiff) {
+      bestDiff = diff;
+      bestE = e;
+    }
+  }
+
+  return bestE ?? DRINK_EDIT_BOUNDS.espresso_g.min;
+}
+
+export function solveEspressoForCupRatio(recipe: DrinkRecipeConfig, targetRatio: number): number {
+  return solveBestEspressoForCupRatio(recipe, targetRatio);
 }
 
 export function solveProportionalEspressoForCup(recipe: DrinkRecipeConfig): number {
   const bounds = DRINK_RATIO_BOUNDS[recipe.id];
-  const mode = recipe.available_modes.includes(recipe.mode)
-    ? recipe.mode
-    : recipe.available_modes[0];
-  const cupSize = getEffectiveCupSizeForFit(recipe);
-  const targetFillMl = TARGET_FILL_ML[cupSize];
-  const currentEspresso = getEffectiveEspressoG(recipe);
-  const iceG =
-    mode === 'iced'
-      ? clamp(recipe.ice_g ?? getAutoIceG(currentEspresso), DRINK_EDIT_BOUNDS.ice_g.min, DRINK_EDIT_BOUNDS.ice_g.max)
-      : 0;
-  const nonIceMl = Math.max(0, targetFillMl - iceG);
-
-  if (recipe.id === 'iced-shaken-espresso') {
-    if (recipe.syrup_g != null) {
-      const syrupG = clamp(recipe.syrup_g, DRINK_EDIT_BOUNDS.syrup_g.min, DRINK_EDIT_BOUNDS.syrup_g.max);
-      const solved = Math.round((nonIceMl - syrupG) / (1 + bounds.defaultRatio));
-      return clamp(solved, DRINK_EDIT_BOUNDS.espresso_g.min, DRINK_EDIT_BOUNDS.espresso_g.max);
-    }
-    const solved = Math.round(nonIceMl / (1 + 1 / 3 + bounds.defaultRatio));
-    return clamp(solved, DRINK_EDIT_BOUNDS.espresso_g.min, DRINK_EDIT_BOUNDS.espresso_g.max);
-  }
-
-  const solved = Math.round(nonIceMl / (1 + bounds.defaultRatio));
-  return clamp(solved, DRINK_EDIT_BOUNDS.espresso_g.min, DRINK_EDIT_BOUNDS.espresso_g.max);
+  return solveBestEspressoForCupRatio(recipe, bounds.defaultRatio);
 }
 
 function getRecommendedCupSize(totalVolumeMl: number, allowedCupSizes: CupSizeOz[]): CupSizeOz {
@@ -369,14 +385,10 @@ export function calculateDrinkBuild(
   } else {
     espressoG = getEffectiveEspressoG(recipe);
     effectiveRatio = clamp(
-      round1(recipe.ratio_override ?? bounds.defaultRatio),
+      round2(recipe.ratio_override ?? bounds.defaultRatio),
       DRINK_EDIT_BOUNDS.ratio_override.min,
       DRINK_EDIT_BOUNDS.ratio_override.max,
     );
-    // Preserve exact default ratio precision for iced-shaken-espresso (1.25) when un-overridden.
-    if (recipe.ratio_override == null && recipe.id === 'iced-shaken-espresso') {
-      effectiveRatio = bounds.defaultRatio;
-    }
     iceG =
       mode === 'iced'
         ? clamp(recipe.ice_g ?? getAutoIceG(espressoG), DRINK_EDIT_BOUNDS.ice_g.min, DRINK_EDIT_BOUNDS.ice_g.max)
