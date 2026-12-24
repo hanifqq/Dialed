@@ -29,8 +29,8 @@ const PRESET_TEXT: Record<string, { en: string; id: string }> = {
   'step.steadyPour': { en: 'Main Pour', id: 'Pour Utama' },
 
   'kasuya.bloom': {
-    en: '40% acidity/sweetness phase — gentle spiral pour.',
-    id: 'Fase 40% keasaman/manis — tuang spiral perlahan.',
+    en: '40% acidity/sweetness phase: gentle spiral pour.',
+    id: 'Fase 40% keasaman/manis: tuang spiral perlahan.',
   },
   'kasuya.pour2': {
     en: 'Complete 40% base. Wait for full bed drain.',

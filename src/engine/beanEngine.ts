@@ -95,7 +95,7 @@ function resolveStage(
   category: 'filter' | 'espresso',
   roastLevel: RoastLevel | null,
 ): FreshnessStage {
-  if (days < 0) return 'future';
+  if (!Number.isFinite(days) || days < 0) return 'future';
   const curve = ZHAW_CURVES[category][roastLevel ?? 'medium'];
   if (days <= curve.tooFreshMax) return 'too_fresh';
   if (days <= curve.peakMax) return 'peak';
@@ -156,7 +156,9 @@ function formatGrindFinerNudge(
   const deltaText =
     grinderId === 'generic-microns'
       ? `-${absMicrons} µm`
-      : translate(lang, 'adjuster.clicks', { clicks: -clicks });
+      : lang === 'en' && clicks === 1
+        ? '-1 click'
+        : translate(lang, 'adjuster.clicks', { clicks: -clicks });
 
   return translate(lang, 'bean.nudgeGrindFiner', { delta: deltaText });
 }
@@ -185,7 +187,7 @@ function buildGrindNudge(
     id: 'roast-nudge-grind-finer',
     label,
     kind: 'grind',
-    value: nextMicrons,
+    value: moved ? nextMicrons : recipe.grind_microns,
     delta: -absMicrons,
     disabled: !moved,
     ...(moved ? {} : { disabledReason: translate(lang, 'adjuster.atMinLimit') }),
@@ -201,7 +203,12 @@ export function getRoastDateNudges(
 ): RoastDateNudge[] {
   if (!bean?.roast_date) return [];
   const status = getFreshnessStatus(bean.roast_date, recipe.category, bean.roast_level, lang, now);
-  if (status.stage === 'peak' || status.stage === 'mellowing' || status.stage === 'future') {
+  if (
+    !Number.isFinite(status.days) ||
+    status.stage === 'peak' ||
+    status.stage === 'mellowing' ||
+    status.stage === 'future'
+  ) {
     return [];
   }
 
@@ -209,7 +216,7 @@ export function getRoastDateNudges(
     const currentBloomS = getEffectiveFilterBloomS(recipe);
 
     if (status.stage === 'too_fresh') {
-      const disabled = currentBloomS === 60;
+      const disabled = currentBloomS >= 60;
       return [
         {
           id: 'roast-nudge-bloom-60',
@@ -218,7 +225,10 @@ export function getRoastDateNudges(
           value: 60,
           disabled,
           ...(disabled
-            ? { disabledReason: lang === 'id' ? 'Sudah 60d' : 'Already 60s' }
+            ? {
+                disabledReason:
+                  lang === 'id' ? `Sudah ${currentBloomS}d` : `Already ${currentBloomS}s`,
+              }
             : {}),
         },
       ];
@@ -227,7 +237,7 @@ export function getRoastDateNudges(
     const ratioBounds = PARAMETER_BOUNDS.filter.ratio;
     const nextRatio = clamp(round1(recipe.ratio - 0.5), ratioBounds.min, ratioBounds.max);
     const ratioDisabled = nextRatio === recipe.ratio;
-    const bloomDisabled = currentBloomS === 35;
+    const bloomDisabled = currentBloomS <= 35;
 
     return [
       {
@@ -247,7 +257,10 @@ export function getRoastDateNudges(
         value: 35,
         disabled: bloomDisabled,
         ...(bloomDisabled
-          ? { disabledReason: lang === 'id' ? 'Sudah 35d' : 'Already 35s' }
+          ? {
+              disabledReason:
+                lang === 'id' ? `Sudah ${currentBloomS}d` : `Already ${currentBloomS}s`,
+            }
           : {}),
       },
     ];
@@ -279,6 +292,13 @@ export function applyRoastDateNudge(
   grinderId: GrinderId,
   lang: Language = 'en',
 ): { recipe: RecipeConfig; note: string; summary: string } {
+  if (nudge.disabled) {
+    return {
+      recipe: { ...recipe },
+      note: nudge.disabledReason ?? nudge.label,
+      summary: nudge.disabledReason ?? nudge.label,
+    };
+  }
   if (nudge.kind === 'bloom_duration' && recipe.category === 'filter') {
     const prevBloom = getEffectiveFilterBloomS(recipe);
     const nextBloom = nudge.value as BloomDurationS;

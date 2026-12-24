@@ -7,6 +7,7 @@ import {
   getTodayLocalIso,
 } from '../beanEngine';
 import { getDefaultMethodRecipe } from '../defaults';
+import { applyPresetToRecipe, getBuiltInPresetById } from '../presetsEngine';
 import type { BeanProfile } from '../types';
 
 function beanWithDate(roastDate: string | null, roastLevel: BeanProfile['roast_level'] = 'medium'): BeanProfile {
@@ -287,5 +288,39 @@ describe('getRoastDateNudges and applyRoastDateNudge', () => {
       now,
     );
     expect(atMinEspresso[0].disabled).toBe(true);
+    expect(atMinEspresso[0].value).toBe(150);
+
+    const noopApplied = applyRoastDateNudge(espresso, atMinEspresso[0], 'timemore-c5-esp', 'en');
+    expect(noopApplied.recipe).toEqual(espresso);
+  });
+
+  it('disables too_fresh bloom nudge on hedrick-121 with Already 120s / Sudah 120d', () => {
+    const hedrick = applyPresetToRecipe('hot-v60', getBuiltInPresetById('hedrick-121')!);
+    const freshBean = beanWithDate(isoDaysAgo(1), 'light');
+
+    const enNudges = getRoastDateNudges(hedrick, freshBean, 'timemore-c5-esp', 'en', now);
+    expect(enNudges[0].disabled).toBe(true);
+    expect(enNudges[0].disabledReason).toBe('Already 120s');
+
+    const idNudges = getRoastDateNudges(hedrick, freshBean, 'timemore-c5-esp', 'id', now);
+    expect(idNudges[0].disabled).toBe(true);
+    expect(idNudges[0].disabledReason).toBe('Sudah 120d');
+  });
+
+  it('formats singular -1 click in English and handles malformed roastDate safely', () => {
+    const filter = getDefaultMethodRecipe('hot-v60');
+    const staleBean = beanWithDate(isoDaysAgo(50), 'medium');
+
+    const c40Nudges = getRoastDateNudges(filter, staleBean, 'comandante-c40', 'en', now);
+    const grindNudge = c40Nudges.find((n) => n.kind === 'grind')!;
+    expect(grindNudge.label).toBe('Grind finer (-1 click)');
+
+    const malformedStatus = getFreshnessStatus('2026-02-30', 'filter', 'medium', 'en', now);
+    expect(malformedStatus.stage).toBe('future');
+    expect(malformedStatus.shortLabel).toBe('Upcoming Roast');
+
+    expect(
+      getRoastDateNudges(filter, beanWithDate('2026-02-30', 'medium'), 'timemore-c5-esp', 'en', now),
+    ).toEqual([]);
   });
 });

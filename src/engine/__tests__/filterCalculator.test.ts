@@ -206,4 +206,53 @@ describe('calculateFilterBrew', () => {
     const coarsePlan = calculateFilterBrew(coarse, 'id');
     expect(coarsePlan.drawdownHint).toContain('Gilingan lebih kasar');
   });
+
+  it('keeps pre-bloom timestamps (0:10) unshifted while shifting post-bloom swirl (2:00) on hoffmann-1cup-v60', () => {
+    const preset = getBuiltInPresetById('hoffmann-1cup-v60')!;
+    const shortRecipe = applyPresetToRecipe('hot-v60', preset);
+    if (shortRecipe.category !== 'filter') throw new Error('Expected filter recipe');
+    shortRecipe.bloom_duration_s = 35;
+
+    const shortPlan = calculateFilterBrew(shortRecipe);
+    expect(shortPlan.steps[0].note).toContain('0:10');
+    expect(shortPlan.steps[4].note).toContain('1:50');
+
+    const longRecipe = applyPresetToRecipe('hot-v60', preset);
+    if (longRecipe.category !== 'filter') throw new Error('Expected filter recipe');
+    longRecipe.bloom_duration_s = 60;
+
+    const longPlan = calculateFilterBrew(longRecipe);
+    expect(longPlan.steps[0].note).toContain('0:10');
+    expect(longPlan.steps[4].note).toContain('2:15');
+  });
+
+  it('handles single-pour custom schedule with pretty_numbers true and non-5g total (62g)', () => {
+    const recipe = getDefaultMethodRecipe('hot-v60');
+    recipe.dose_g = 10;
+    recipe.ratio = 6.2;
+    recipe.pretty_numbers = true;
+    recipe.custom_pour_schedule = [
+      { labelKey: 'step.bloom', start_s: 0, end_s: 45, water_pct: 100, noteKey: 'kasuya.bloom', technique: 'bloom' },
+    ];
+
+    const plan = calculateFilterBrew(recipe);
+    expect(plan.hotWaterG).toBe(62);
+    expect(plan.steps).toHaveLength(1);
+    expect(plan.steps[0].deltaG).toBe(62);
+    expect(plan.steps[0].cumulativeG).toBe(62);
+  });
+
+  it('translates default Hot V60 and Iced V60 template notes in ID mode while preserving technique', () => {
+    const hot = getDefaultMethodRecipe('hot-v60');
+    const hotId = calculateFilterBrew(hot, 'id');
+    expect(hotId.steps[0].note).toBe('Tuang spiral dari tengah, swirl 3x, tunggu.');
+    expect(hotId.steps[0].technique).toBe('bloom');
+    expect(hotId.steps[3].note).toBe('Tuang perlahan di tengah. Swirl 1x di 2:20.');
+    expect(hotId.steps[3].technique).toBe('swirl');
+
+    const iced = getDefaultMethodRecipe('japanese-iced-v60');
+    const icedId = calculateFilterBrew(iced, 'id');
+    expect(icedId.steps[0].note).toBe('Tuang spiral, swirl 3x.');
+    expect(icedId.steps[2].note).toBe('Tuang perlahan dari tengah ke tepi, swirl 1x di 1:50.');
+  });
 });

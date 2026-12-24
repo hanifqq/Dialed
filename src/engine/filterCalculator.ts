@@ -83,6 +83,10 @@ function computeCumulativesFromRaw(
       ? snappedTotal
       : Math.round(rawHotWater);
 
+  if (stepCount <= 1) {
+    return { finalTotal, cumulatives: [finalTotal] };
+  }
+
   const cumulatives: number[] = [];
   // Keep enough headroom below finalTotal so every remaining pour can be at least 5g.
   const bloomCum = Math.min(
@@ -128,11 +132,29 @@ function computeCustomCumulatives(
   return computeCumulativesFromRaw(rawHotWater, rawCumulatives, prettyNumbers);
 }
 
-function shiftNoteTimestamps(note: string, shiftS: number): string {
+const DEFAULT_TEMPLATE_NOTES_ID: Record<string, string> = {
+  'Spiral from center, swirl 3x, wait.': 'Tuang spiral dari tengah, swirl 3x, tunggu.',
+  'Slow concentric circles.': 'Lingkaran konsentris perlahan.',
+  'Gentle center to edge, swirl 1x at 2:05.': 'Tuang perlahan dari tengah ke tepi, swirl 1x di 2:05.',
+  'Gentle center pour. Swirl 1x at 2:20.': 'Tuang perlahan di tengah. Swirl 1x di 2:20.',
+  'Gentle center finish, swirl 1x at 2:30.': 'Akhiri perlahan di tengah, swirl 1x di 2:30.',
+  'Spiral pour, swirl 3x.': 'Tuang spiral, swirl 3x.',
+  'Gentle center to edge, swirl 1x at 1:50.': 'Tuang perlahan dari tengah ke tepi, swirl 1x di 1:50.',
+  'Gentle center pour, swirl 1x at 2:05.': 'Tuang perlahan di tengah, swirl 1x di 2:05.',
+  'Gentle center finish, swirl 1x at 2:10.': 'Akhiri perlahan di tengah, swirl 1x di 2:10.',
+};
+
+function translateDefaultTemplateNote(note: string, lang: Language): string {
+  if (lang !== 'id') return note;
+  return DEFAULT_TEMPLATE_NOTES_ID[note] ?? note;
+}
+
+function shiftNoteTimestamps(note: string, shiftS: number, minTimestampS: number): string {
   if (shiftS === 0) return note;
-  return note.replace(/\b(\d+):([0-5]\d)\b/g, (_match, mStr, sStr) => {
-    const totalS = Number(mStr) * 60 + Number(sStr) + shiftS;
-    return formatDuration(Math.max(0, totalS));
+  return note.replace(/\b(\d+):([0-5]\d)(?!\.\d)\b/g, (match, mStr, sStr) => {
+    const rawS = Number(mStr) * 60 + Number(sStr);
+    if (rawS < minTimestampS) return match;
+    return formatDuration(Math.max(0, rawS + shiftS));
   });
 }
 
@@ -186,7 +208,7 @@ export function calculateFilterBrew(
           endS,
           deltaG: cumulativeG - prevCumulative,
           cumulativeG,
-          note: shiftNoteTimestamps(getPresetText(step.noteKey, lang), bloomShift),
+          note: shiftNoteTimestamps(getPresetText(step.noteKey, lang), bloomShift, defaultBloomEnd),
           technique: step.technique,
         };
       })
@@ -198,6 +220,8 @@ export function calculateFilterBrew(
           index === 0
             ? Math.max(10, step.end_s + bloomShift)
             : Math.max(startS + 5, step.end_s + bloomShift);
+        const technique = resolveTechnique(index, step.note);
+        const localizedNote = translateDefaultTemplateNote(step.note, lang);
         return {
           index,
           label: step.label,
@@ -205,8 +229,8 @@ export function calculateFilterBrew(
           endS,
           deltaG: cumulativeG - prevCumulative,
           cumulativeG,
-          note: shiftNoteTimestamps(step.note, bloomShift),
-          technique: resolveTechnique(index, step.note),
+          note: shiftNoteTimestamps(localizedNote, bloomShift, defaultBloomEnd),
+          technique,
         };
       });
 
