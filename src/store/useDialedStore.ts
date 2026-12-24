@@ -132,7 +132,7 @@ export const useDialedStore = create<DialedStore>((set, get) => ({
 
   updateMethodRecipe: (id, recipe) => {
     const state = get();
-    const nextMethods = updateMethodEntry(state.methods, id, recipe, {
+    const nextMethods = updateMethodEntry(state.methods, id, structuredClone(recipe), {
       updated_at: Date.now(),
     });
     const nextState: DialedStoreState = { ...state, methods: nextMethods };
@@ -254,6 +254,7 @@ export const useDialedStore = create<DialedStore>((set, get) => ({
   },
 
   applyPreset: (id, preset) => {
+    if (preset.method_id !== id) return;
     const state = get();
     const nextRecipe = applyPresetToRecipe(id, preset);
     const nextMethods = updateMethodEntry(state.methods, id, nextRecipe, {
@@ -276,13 +277,16 @@ export const useDialedStore = create<DialedStore>((set, get) => ({
 
     const now = Date.now();
     customPresetSeq += 1;
+    const id = `custom-${now}-${customPresetSeq}`;
     const trimmedNote = note?.trim();
+    const clonedRecipe = structuredClone(state.methods[methodId].recipe);
+    clonedRecipe.preset_id = id;
     const preset: CustomPreset = {
-      id: `custom-${now}-${customPresetSeq}`,
+      id,
       method_id: methodId,
       name: trimmedName,
       ...(trimmedNote ? { note: trimmedNote } : {}),
-      recipe: structuredClone(state.methods[methodId].recipe),
+      recipe: clonedRecipe,
       created_at: now,
     };
 
@@ -296,9 +300,26 @@ export const useDialedStore = create<DialedStore>((set, get) => ({
   deleteCustomPreset: (presetId) => {
     const state = get();
     const nextPresets = state.custom_presets.filter((preset) => preset.id !== presetId);
-    const nextState: DialedStoreState = { ...state, custom_presets: nextPresets };
+    const now = Date.now();
+    let nextMethods = state.methods;
+    for (const methodId of BREW_METHOD_IDS) {
+      const entry = nextMethods[methodId];
+      if (entry.recipe.preset_id === presetId) {
+        nextMethods = updateMethodEntry(
+          nextMethods,
+          methodId,
+          { ...entry.recipe, preset_id: null },
+          { updated_at: now },
+        );
+      }
+    }
+    const nextState: DialedStoreState = {
+      ...state,
+      methods: nextMethods,
+      custom_presets: nextPresets,
+    };
     savePersistedState(toPersistedState(nextState));
-    set({ custom_presets: nextPresets });
+    set({ methods: nextMethods, custom_presets: nextPresets });
   },
 
   updateDrinkRecipe: (id, recipe) => {
@@ -306,7 +327,7 @@ export const useDialedStore = create<DialedStore>((set, get) => ({
     const nextDrinks: PersistedStateV1['drinks'] = {
       ...state.drinks,
       [id]: {
-        recipe,
+        recipe: structuredClone(recipe),
         meta: { ...state.drinks[id].meta, updated_at: Date.now() },
       },
     };
@@ -355,6 +376,7 @@ export const useDialedStore = create<DialedStore>((set, get) => ({
   },
 
   applyMethodTroubleshoot: (id, fix, _symptomTitle) => {
+    if (fix.disabled) return;
     const state = get();
     const current = state.methods[id];
     const snapshotRecipe = structuredClone(current.recipe);
@@ -383,6 +405,7 @@ export const useDialedStore = create<DialedStore>((set, get) => ({
   },
 
   applyDrinkTroubleshoot: (id, fix, _symptomTitle) => {
+    if (fix.disabled) return;
     const state = get();
     const current = state.drinks[id];
     const snapshotRecipe = structuredClone(current.recipe);
@@ -422,7 +445,7 @@ export const useDialedStore = create<DialedStore>((set, get) => ({
       const nextMethods = updateMethodEntry(
         state.methods,
         toast.target.id,
-        toast.snapshotRecipe as RecipeConfig,
+        structuredClone(toast.snapshotRecipe) as RecipeConfig,
         {
           dial_in_note: toast.snapshotNote,
           updated_at: Date.now(),
@@ -438,7 +461,7 @@ export const useDialedStore = create<DialedStore>((set, get) => ({
     const nextDrinks: PersistedStateV1['drinks'] = {
       ...state.drinks,
       [drinkId]: {
-        recipe: toast.snapshotRecipe as DrinkRecipeConfig,
+        recipe: structuredClone(toast.snapshotRecipe) as DrinkRecipeConfig,
         meta: { dial_in_note: toast.snapshotNote, updated_at: Date.now() },
       },
     };

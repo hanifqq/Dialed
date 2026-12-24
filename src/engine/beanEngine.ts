@@ -1,4 +1,4 @@
-import { translate } from '../i18n/useTranslation';
+import { translate } from '../i18n/language';
 import { PARAMETER_BOUNDS } from './defaults';
 import { micronDeltaToClicks, micronsToSetting, stepSettingByClicks } from './grinderEngine';
 import type {

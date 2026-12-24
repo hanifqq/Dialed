@@ -1,4 +1,4 @@
-import { translate } from '../i18n/useTranslation';
+import { translate } from '../i18n/language';
 import { daysOffRoast } from './beanEngine';
 import type { BeanProfile, Language, RecipeConfig } from './types';
 

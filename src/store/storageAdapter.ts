@@ -115,21 +115,94 @@ function isValidBeanProfile(value: unknown): boolean {
   return validName && validDate && validRoast && validNotes;
 }
 
+function isValidBasePourTemplates(value: unknown): boolean {
+  if (!isRecord(value)) return false;
+  for (const key of ['3', '4', '5']) {
+    const steps = value[key];
+    if (!Array.isArray(steps)) return false;
+    const validSteps = steps.every(
+      (step) =>
+        isRecord(step) &&
+        typeof step.label === 'string' &&
+        isFiniteNumber(step.start_s) &&
+        isFiniteNumber(step.end_s) &&
+        typeof step.note === 'string',
+    );
+    if (!validSteps) return false;
+  }
+  return true;
+}
+
+function isValidIceConfig(value: unknown): boolean {
+  if (!isRecord(value)) return false;
+  return (
+    (value.placement === 'ice_first' || value.placement === 'ice_last') &&
+    isFiniteNumber(value.hot_water_pct) &&
+    isFiniteNumber(value.server_ice_pct) &&
+    isFiniteNumber(value.serving_ice_g)
+  );
+}
+
+function isValidMethodRecipe(methodId: BrewMethodId, value: unknown): boolean {
+  if (!isRecord(value)) return false;
+  const expectedCategory = methodId === 'espresso' ? 'espresso' : 'filter';
+  if (value.id !== methodId || value.category !== expectedCategory) return false;
+
+  const { preset_id } = value;
+  if (preset_id !== undefined && preset_id !== null && typeof preset_id !== 'string') {
+    return false;
+  }
+
+  if (methodId === 'espresso') {
+    return value.ice_config === undefined;
+  }
+
+  if (methodId === 'japanese-iced-v60' && !isValidIceConfig(value.ice_config)) {
+    return false;
+  }
+  if (methodId === 'hot-v60' && value.ice_config !== undefined) {
+    return false;
+  }
+
+  if (!isValidBasePourTemplates(value.base_pour_templates)) {
+    return false;
+  }
+
+  const { bloom_duration_s, custom_pour_schedule, base_drawdown_min_s, base_drawdown_max_s } = value;
+  if (
+    bloom_duration_s !== undefined &&
+    bloom_duration_s !== 35 &&
+    bloom_duration_s !== 45 &&
+    bloom_duration_s !== 60
+  ) {
+    return false;
+  }
+  if (custom_pour_schedule !== undefined && !isValidCustomPourSchedule(custom_pour_schedule)) {
+    return false;
+  }
+  if (base_drawdown_min_s !== undefined && !isFiniteNumber(base_drawdown_min_s)) {
+    return false;
+  }
+  if (base_drawdown_max_s !== undefined && !isFiniteNumber(base_drawdown_max_s)) {
+    return false;
+  }
+
+  return true;
+}
+
 function isValidCustomPreset(value: unknown): boolean {
   if (!isRecord(value)) return false;
   const validMethodId =
     typeof value.method_id === 'string' &&
     REQUIRED_METHOD_IDS.includes(value.method_id as BrewMethodId);
   if (!validMethodId) return false;
-  const expectedCategory = value.method_id === 'espresso' ? 'espresso' : 'filter';
   return (
     typeof value.id === 'string' &&
     value.id.trim().length > 0 &&
     typeof value.name === 'string' &&
     value.name.trim().length > 0 &&
     (value.note === undefined || typeof value.note === 'string') &&
-    isRecord(value.recipe) &&
-    value.recipe.category === expectedCategory &&
+    isValidMethodRecipe(value.method_id as BrewMethodId, value.recipe) &&
     isFiniteNumber(value.created_at)
   );
 }
@@ -142,35 +215,8 @@ function isValidPersistedStateV1(value: unknown): value is PersistedStateV1 {
 
   for (const methodId of REQUIRED_METHOD_IDS) {
     const entry = value.methods[methodId];
-    if (!isRecord(entry) || !isRecord(entry.recipe) || !isRecord(entry.meta)) {
+    if (!isRecord(entry) || !isValidMethodRecipe(methodId, entry.recipe) || !isRecord(entry.meta)) {
       return false;
-    }
-
-    const { preset_id } = entry.recipe;
-    if (preset_id !== undefined && preset_id !== null && typeof preset_id !== 'string') {
-      return false;
-    }
-
-    if (methodId !== 'espresso') {
-      const { bloom_duration_s, custom_pour_schedule, base_drawdown_min_s, base_drawdown_max_s } =
-        entry.recipe;
-      if (
-        bloom_duration_s !== undefined &&
-        bloom_duration_s !== 35 &&
-        bloom_duration_s !== 45 &&
-        bloom_duration_s !== 60
-      ) {
-        return false;
-      }
-      if (custom_pour_schedule !== undefined && !isValidCustomPourSchedule(custom_pour_schedule)) {
-        return false;
-      }
-      if (base_drawdown_min_s !== undefined && !isFiniteNumber(base_drawdown_min_s)) {
-        return false;
-      }
-      if (base_drawdown_max_s !== undefined && !isFiniteNumber(base_drawdown_max_s)) {
-        return false;
-      }
     }
 
     if (entry.meta.bean !== undefined && !isValidBeanProfile(entry.meta.bean)) {

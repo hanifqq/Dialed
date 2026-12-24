@@ -178,6 +178,44 @@ describe('loadPersistedState', () => {
       createMemoryStorage({ [STORAGE_KEY]: JSON.stringify(mismatchState) }),
     );
     expect(loadedMismatch.custom_presets).toEqual([]);
+
+    const mismatchedRecipeId = createDefaultState();
+    const icedRecipe = structuredClone(mismatchedRecipeId.methods['japanese-iced-v60'].recipe);
+    mismatchedRecipeId.custom_presets = [
+      {
+        id: 'bad-3',
+        method_id: 'hot-v60',
+        name: 'Wrong ID',
+        recipe: icedRecipe,
+        created_at: Date.now(),
+      },
+    ];
+    expect(
+      loadPersistedState(
+        createMemoryStorage({ [STORAGE_KEY]: JSON.stringify(mismatchedRecipeId) }),
+      ).custom_presets,
+    ).toEqual([]);
+
+    const missingTemplates = createDefaultState();
+    const brokenFilter = structuredClone(missingTemplates.methods['hot-v60'].recipe) as unknown as Record<
+      string,
+      unknown
+    >;
+    delete brokenFilter.base_pour_templates;
+    missingTemplates.custom_presets = [
+      {
+        id: 'bad-4',
+        method_id: 'hot-v60',
+        name: 'No Templates',
+        recipe: brokenFilter as unknown as typeof missingTemplates.methods['hot-v60']['recipe'],
+        created_at: Date.now(),
+      },
+    ];
+    expect(
+      loadPersistedState(
+        createMemoryStorage({ [STORAGE_KEY]: JSON.stringify(missingTemplates) }),
+      ).custom_presets,
+    ).toEqual([]);
   });
 });
 
@@ -453,6 +491,7 @@ describe('useDialedStore', () => {
     expect(saved).not.toBeNull();
     expect(saved?.name).toBe('Mikael Jasin V60');
     expect(saved?.note).toBe('Clean');
+    expect(saved?.recipe.preset_id).toBe(saved?.id);
 
     // Mutating store recipe after saving does not mutate saved custom preset
     useDialedStore.getState().updateMethodRecipe('hot-v60', { ...current, dose_g: 15 });
@@ -478,10 +517,54 @@ describe('useDialedStore', () => {
     expect(useDialedStore.getState().custom_presets).toHaveLength(20);
     expect(useDialedStore.getState().saveCustomPreset('hot-v60', 'Preset 21')).toBeNull();
 
-    // Delete removes preset and frees a slot
+    // Delete removes preset, clears active preset_id on method, and frees a slot
     useDialedStore.getState().deleteCustomPreset(saved!.id);
     expect(useDialedStore.getState().custom_presets).toHaveLength(19);
+    expect(useDialedStore.getState().methods['hot-v60'].recipe.preset_id).toBeNull();
+    expect(useDialedStore.getState().methods['hot-v60'].recipe.dose_g).toBe(21);
     expect(useDialedStore.getState().saveCustomPreset('hot-v60', 'Preset 21')).not.toBeNull();
+  });
+
+  it('ignores disabled nudges, disabled troubleshoot fixes, and cross-method applyPreset', () => {
+    const beforeRecipe = structuredClone(useDialedStore.getState().methods['hot-v60'].recipe);
+    const beforeEspresso = structuredClone(useDialedStore.getState().methods.espresso.recipe);
+
+    useDialedStore.getState().applyRoastNudge('hot-v60', {
+      id: 'roast-nudge-bloom-60',
+      label: 'Extend bloom to 60s',
+      kind: 'bloom_duration',
+      value: 60,
+      disabled: true,
+      disabledReason: 'Already 60s',
+    });
+    expect(useDialedStore.getState().methods['hot-v60'].recipe).toEqual(beforeRecipe);
+    expect(useDialedStore.getState().undoToast).toBeNull();
+
+    useDialedStore.getState().applyMethodTroubleshoot('hot-v60', {
+      id: 'disabled-fix',
+      label: 'Grind finer',
+      kind: 'grind',
+      delta: -15,
+      disabled: true,
+      disabledReason: 'At min',
+    });
+    expect(useDialedStore.getState().methods['hot-v60'].recipe).toEqual(beforeRecipe);
+    expect(useDialedStore.getState().undoToast).toBeNull();
+
+    const beforeDrink = structuredClone(useDialedStore.getState().drinks['cafe-latte'].recipe);
+    useDialedStore.getState().applyDrinkTroubleshoot('cafe-latte', {
+      id: 'disabled-drink-fix',
+      label: 'Ratio +0.5',
+      kind: 'drink_ratio',
+      delta: 0.5,
+      disabled: true,
+    });
+    expect(useDialedStore.getState().drinks['cafe-latte'].recipe).toEqual(beforeDrink);
+    expect(useDialedStore.getState().undoToast).toBeNull();
+
+    const kasuya = getBuiltInPresetById('kasuya-4-6')!;
+    useDialedStore.getState().applyPreset('espresso', kasuya);
+    expect(useDialedStore.getState().methods.espresso.recipe).toEqual(beforeEspresso);
   });
 
   it('resetDrink restores defaults and applyDrinkTroubleshoot passes preferences.language', () => {

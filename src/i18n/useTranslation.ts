@@ -1,29 +1,8 @@
-import type { Language } from '../engine/types';
 import { useDialedStore } from '../store/useDialedStore';
-import { en, type TranslationKey } from './en';
-import { id } from './id';
-import { resolveInitialLanguage } from './language';
+import type { TranslationKey } from './en';
+import { resolveInitialLanguage, translate } from './language';
 
-export { resolveInitialLanguage };
-
-const DICTIONARIES: Record<Language, Record<TranslationKey, string>> = {
-  en,
-  id,
-};
-
-export function translate(
-  lang: Language,
-  key: TranslationKey,
-  vars?: Record<string, string | number>,
-): string {
-  const dict = DICTIONARIES[lang] ?? en;
-  let text: string = dict[key] ?? en[key];
-  if (!vars) return text;
-  for (const [token, value] of Object.entries(vars)) {
-    text = text.replaceAll(`{${token}}`, String(value));
-  }
-  return text;
-}
+export { resolveInitialLanguage, translate };
 
 export function useTranslation() {
   const storedLang = useDialedStore((s) => s.preferences.language);
