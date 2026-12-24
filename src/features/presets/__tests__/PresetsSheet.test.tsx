@@ -172,4 +172,64 @@ describe('PresetsSheet (Task 5)', () => {
     expect(within(dialog).getByText('Maksimal 20 preset kustom tersimpan')).toBeInTheDocument();
     expect(within(dialog).getByRole('button', { name: 'Simpan' })).toBeDisabled();
   });
+
+  test('resets draft inputs and delete confirmation on close or methodId change', () => {
+    useDialedStore.getState().saveCustomPreset('hot-v60', 'Saved V60');
+
+    const { rerender } = render(
+      <PresetsSheet
+        open={true}
+        methodId="hot-v60"
+        currentPresetId={null}
+        onClose={vi.fn()}
+      />,
+    );
+
+    const dialog = screen.getByRole('dialog', { name: 'Brew Presets' });
+    fireEvent.change(within(dialog).getByLabelText('Preset Name'), {
+      target: { value: 'Unsaved Draft' },
+    });
+    fireEvent.change(within(dialog).getByLabelText('Note'), {
+      target: { value: 'Draft note' },
+    });
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Delete Saved V60' }));
+    expect(within(dialog).getByRole('button', { name: 'Confirm Delete' })).toBeInTheDocument();
+
+    // Switching methodId clears form draft and pending delete confirmation.
+    rerender(
+      <PresetsSheet
+        open={true}
+        methodId="espresso"
+        currentPresetId={null}
+        onClose={vi.fn()}
+      />,
+    );
+
+    expect(within(dialog).getByLabelText('Preset Name')).toHaveValue('');
+    expect(within(dialog).getByLabelText('Note')).toHaveValue('');
+    expect(within(dialog).queryByRole('button', { name: 'Confirm Delete' })).toBeNull();
+
+    fireEvent.change(within(dialog).getByLabelText('Preset Name'), {
+      target: { value: 'Temp Espresso' },
+    });
+    rerender(
+      <PresetsSheet
+        open={false}
+        methodId="espresso"
+        currentPresetId={null}
+        onClose={vi.fn()}
+      />,
+    );
+    rerender(
+      <PresetsSheet
+        open={true}
+        methodId="espresso"
+        currentPresetId={null}
+        onClose={vi.fn()}
+      />,
+    );
+
+    const reopenedDialog = screen.getByRole('dialog', { name: 'Brew Presets' });
+    expect(within(reopenedDialog).getByLabelText('Preset Name')).toHaveValue('');
+  });
 });

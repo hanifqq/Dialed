@@ -1,8 +1,9 @@
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
-import { cleanup, fireEvent, render, screen, within } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react';
 import { BeanSheet } from '../BeanSheet';
 import { ScaFlavorWheelSheet } from '../ScaFlavorWheelSheet';
 import { getTodayLocalIso } from '../../../engine/beanEngine';
+import { getBuiltInPresetById } from '../../../engine/presetsEngine';
 import { useDialedStore } from '../../../store/useDialedStore';
 
 function mockMatchMedia(reducedMotion = false) {
@@ -284,5 +285,65 @@ describe('BeanSheet & ScaFlavorWheelSheet (Task 5)', () => {
     const reopenedDialog = screen.getByRole('dialog', { name: 'Catatan Rasa Seduhan (SCA)' });
     expect(within(reopenedDialog).getByText('1/6 dipilih')).toBeInTheDocument();
     expect(within(reopenedDialog).getByRole('button', { name: /Hapus Melati/i })).toBeInTheDocument();
+  });
+
+  test('disables Sync bean when method has no bean, preserves external bean updates, and shows Already 120s for Hedrick 1-2-1', () => {
+    const { rerender } = render(
+      <BeanSheet
+        open={true}
+        methodId="hot-v60"
+        onClose={vi.fn()}
+        onOpenBagWheel={vi.fn()}
+      />,
+    );
+
+    const dialog = screen.getByRole('dialog', { name: 'Bean Profile' });
+    const syncBtn = within(dialog).getByRole('button', { name: /Sync bean to all methods/i });
+    expect(syncBtn).toBeDisabled();
+
+    // External store update while open must resync name and survive date chip click.
+    act(() => {
+      useDialedStore.getState().updateMethodBean('hot-v60', {
+        name: 'Keramo Natural',
+        roast_date: null,
+        roast_level: 'light',
+        bag_notes: [],
+      });
+    });
+
+    expect(within(dialog).getByLabelText('Bean Name')).toHaveValue('Keramo Natural');
+    expect(within(dialog).getByRole('button', { name: /Sync bean to all methods/i })).toBeEnabled();
+
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Today' }));
+    expect(useDialedStore.getState().methods['hot-v60'].meta.bean?.name).toBe('Keramo Natural');
+
+    // Hedrick 1-2-1 uses a 120s bloom, so disabled 60s nudge shows Already 120s rather than Applied.
+    act(() => {
+      useDialedStore.getState().applyPreset('hot-v60', getBuiltInPresetById('hedrick-121')!);
+    });
+    const nudgeBtn = within(dialog).getByRole('button', { name: /Extend bloom to 60s/i });
+    expect(nudgeBtn).toBeDisabled();
+    expect(nudgeBtn).toHaveTextContent(/Already 120s/i);
+    expect(nudgeBtn).not.toHaveTextContent(/Applied/i);
+
+    // Switching methodId while open loads the target method bean.
+    act(() => {
+      useDialedStore.getState().updateMethodBean('espresso', {
+        name: 'Brazil Cerrado',
+        roast_date: expectedIsoDaysAgo(14),
+        roast_level: 'dark',
+        bag_notes: [],
+      });
+    });
+
+    rerender(
+      <BeanSheet
+        open={true}
+        methodId="espresso"
+        onClose={vi.fn()}
+        onOpenBagWheel={vi.fn()}
+      />,
+    );
+    expect(within(dialog).getByLabelText('Bean Name')).toHaveValue('Brazil Cerrado');
   });
 });

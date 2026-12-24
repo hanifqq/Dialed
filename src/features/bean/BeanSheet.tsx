@@ -8,6 +8,7 @@ import {
 } from '../../engine/beanEngine';
 import { getScaDescriptorById, getScaFamilyById } from '../../engine/scaFlavorWheel';
 import type { BeanProfile, BrewMethodId, RoastLevel } from '../../engine/types';
+import type { TranslationKey } from '../../i18n/en';
 import { useTranslation } from '../../i18n/useTranslation';
 import { useDialedStore } from '../../store/useDialedStore';
 
@@ -20,6 +21,11 @@ export interface BeanSheetProps {
 
 const ROAST_LEVELS: readonly RoastLevel[] = ['light', 'medium', 'dark'];
 const QUICK_DAY_OFFSETS: readonly number[] = [3, 7, 14];
+const METHOD_SUBTITLE_KEYS: Record<BrewMethodId, TranslationKey> = {
+  'hot-v60': 'brewHome.hotV60',
+  'japanese-iced-v60': 'brewHome.icedV60',
+  espresso: 'brewHome.espresso',
+};
 
 function offsetLocalIso(daysAgo: number): string {
   const now = new Date();
@@ -48,22 +54,28 @@ export function BeanSheet({ open, methodId, onClose, onOpenBagWheel }: BeanSheet
   const applyRoastNudge = useDialedStore((s) => s.applyRoastNudge);
 
   const storedBean = methodEntry.meta.bean;
-  const [name, setName] = useState(storedBean?.name ?? '');
+  const storedName = storedBean?.name ?? '';
+  const [name, setName] = useState(storedName);
   const [syncConfirmed, setSyncConfirmed] = useState(false);
 
   const wasOpenRef = useRef(false);
   const prevMethodRef = useRef(methodId);
+  const lastCommittedNameRef = useRef(storedName);
 
   useEffect(() => {
     const opening = open && !wasOpenRef.current;
     const methodChanged = open && prevMethodRef.current !== methodId;
     if (opening || methodChanged) {
-      setName(storedBean?.name ?? '');
+      setName(storedName);
+      lastCommittedNameRef.current = storedName;
       setSyncConfirmed(false);
+    } else if (open && storedName !== lastCommittedNameRef.current) {
+      setName(storedName);
+      lastCommittedNameRef.current = storedName;
     }
     wasOpenRef.current = open;
     prevMethodRef.current = methodId;
-  }, [open, methodId, storedBean?.name]);
+  }, [open, methodId, storedName]);
 
   const todayIso = useMemo(() => getTodayLocalIso(), [open]);
   const roastLevel = storedBean?.roast_level ?? null;
@@ -71,8 +83,10 @@ export function BeanSheet({ open, methodId, onClose, onOpenBagWheel }: BeanSheet
   const bagNotes = storedBean?.bag_notes ?? [];
 
   const commitBeanPatch = (patch: Partial<BeanProfile>) => {
+    const nextName = patch.name !== undefined ? patch.name : name;
+    lastCommittedNameRef.current = nextName;
     const next: BeanProfile = {
-      name: patch.name !== undefined ? patch.name : name,
+      name: nextName,
       roast_date: patch.roast_date !== undefined ? patch.roast_date : roastDate,
       roast_level: patch.roast_level !== undefined ? patch.roast_level : roastLevel,
       bag_notes: patch.bag_notes !== undefined ? patch.bag_notes : bagNotes,
@@ -96,12 +110,14 @@ export function BeanSheet({ open, methodId, onClose, onOpenBagWheel }: BeanSheet
   };
 
   const handleClearBean = () => {
+    lastCommittedNameRef.current = '';
     setName('');
     setSyncConfirmed(false);
     updateMethodBean(methodId, undefined);
   };
 
   const handleSyncAll = () => {
+    if (!storedBean) return;
     syncBeanToAllMethods(methodId);
     setSyncConfirmed(true);
   };
@@ -128,8 +144,20 @@ export function BeanSheet({ open, methodId, onClose, onOpenBagWheel }: BeanSheet
     dark: t('bean.roastDark'),
   };
 
+  const effectiveBloomS =
+    methodEntry.recipe.category === 'filter'
+      ? (methodEntry.recipe.bloom_duration_s ??
+          methodEntry.recipe.custom_pour_schedule?.[0]?.end_s ??
+          45)
+      : null;
+
   const getNudgeInactiveLabel = (nudge: RoastDateNudge): string => {
-    if (nudge.kind === 'bloom_duration') return t('bean.nudgeApplied');
+    if (nudge.kind === 'bloom_duration') {
+      if (effectiveBloomS !== null && effectiveBloomS !== nudge.value && nudge.disabledReason) {
+        return nudge.disabledReason;
+      }
+      return t('bean.nudgeApplied');
+    }
     return t('bean.nudgeAtLimit');
   };
 
@@ -146,7 +174,7 @@ export function BeanSheet({ open, methodId, onClose, onOpenBagWheel }: BeanSheet
     <GlassSheet
       open={open}
       title={t('bean.title')}
-      subtitle={methodEntry.recipe.name}
+      subtitle={t(METHOD_SUBTITLE_KEYS[methodId])}
       onClose={onClose}
     >
       <div className="space-y-4">
@@ -330,7 +358,8 @@ export function BeanSheet({ open, methodId, onClose, onOpenBagWheel }: BeanSheet
           <button
             type="button"
             onClick={handleSyncAll}
-            className="min-h-[44px] min-w-[44px] w-full rounded-xl border border-[var(--specular-rim)] bg-[var(--accent-soft)] px-4 text-sm font-semibold text-[var(--ink-primary)] transition-colors hover:bg-[var(--accent)] hover:text-white [[data-theme='dark']_&]:hover:text-[#0F0D0B] [[data-theme='brew']_&]:hover:text-[#080706] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--accent)]"
+            disabled={!storedBean}
+            className="min-h-[44px] min-w-[44px] w-full rounded-xl border border-[var(--specular-rim)] bg-[var(--accent-soft)] px-4 text-sm font-semibold text-[var(--ink-primary)] transition-colors enabled:hover:bg-[var(--accent)] enabled:hover:text-white [[data-theme='dark']_&]:enabled:hover:text-[#0F0D0B] [[data-theme='brew']_&]:enabled:hover:text-[#080706] disabled:opacity-45 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--accent)]"
           >
             {t('bean.syncAllMethods')}
           </button>

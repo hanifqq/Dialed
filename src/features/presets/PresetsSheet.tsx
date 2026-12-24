@@ -1,7 +1,8 @@
-import { useEffect, useId, useState, type FormEvent } from 'react';
+import { useEffect, useId, useRef, useState, type FormEvent } from 'react';
 import { GlassSheet } from '../../components/ui/GlassSheet';
 import { getBuiltInPresets } from '../../engine/presetsEngine';
 import type { BrewMethodId } from '../../engine/types';
+import type { TranslationKey } from '../../i18n/en';
 import { useTranslation } from '../../i18n/useTranslation';
 import { useDialedStore } from '../../store/useDialedStore';
 
@@ -13,6 +14,11 @@ export interface PresetsSheetProps {
 }
 
 const MAX_CUSTOM_PRESETS = 20;
+const METHOD_SUBTITLE_KEYS: Record<BrewMethodId, TranslationKey> = {
+  'hot-v60': 'brewHome.hotV60',
+  'japanese-iced-v60': 'brewHome.icedV60',
+  espresso: 'brewHome.espresso',
+};
 
 export function PresetsSheet({
   open,
@@ -21,10 +27,11 @@ export function PresetsSheet({
   onClose,
 }: PresetsSheetProps) {
   const { lang, t } = useTranslation();
+  const builtInHeadingId = useId();
+  const customHeadingId = useId();
   const nameInputId = useId();
   const noteInputId = useId();
 
-  const methodEntry = useDialedStore((s) => s.methods[methodId]);
   const customPresets = useDialedStore((s) => s.custom_presets);
   const applyPreset = useDialedStore((s) => s.applyPreset);
   const saveCustomPreset = useDialedStore((s) => s.saveCustomPreset);
@@ -33,11 +40,15 @@ export function PresetsSheet({
   const [presetName, setPresetName] = useState('');
   const [presetNote, setPresetNote] = useState('');
   const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
+  const prevMethodRef = useRef(methodId);
 
   useEffect(() => {
-    if (!open) {
+    if (!open || prevMethodRef.current !== methodId) {
       setConfirmDeleteId(null);
+      setPresetName('');
+      setPresetNote('');
     }
+    prevMethodRef.current = methodId;
   }, [open, methodId]);
 
   const builtInPresets = getBuiltInPresets(methodId);
@@ -58,13 +69,13 @@ export function PresetsSheet({
     <GlassSheet
       open={open}
       title={t('presets.title')}
-      subtitle={methodEntry.recipe.name}
+      subtitle={t(METHOD_SUBTITLE_KEYS[methodId])}
       onClose={onClose}
     >
       <div className="space-y-5">
-        <section aria-labelledby="presets-builtin-heading" className="space-y-2">
+        <section aria-labelledby={builtInHeadingId} className="space-y-2">
           <h3
-            id="presets-builtin-heading"
+            id={builtInHeadingId}
             className="text-sm font-semibold text-[var(--ink-primary)]"
           >
             {t('presets.builtIn')}
@@ -112,9 +123,9 @@ export function PresetsSheet({
           </div>
         </section>
 
-        <section aria-labelledby="presets-custom-heading" className="space-y-2">
+        <section aria-labelledby={customHeadingId} className="space-y-2">
           <h3
-            id="presets-custom-heading"
+            id={customHeadingId}
             className="text-sm font-semibold text-[var(--ink-primary)]"
           >
             {t('presets.custom')}

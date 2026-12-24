@@ -25,8 +25,8 @@ export interface ScaFlavorWheelSheetProps {
 const MAX_SELECTED = 6;
 const WHEEL_SIZE = 200;
 const WHEEL_CENTER = 100;
-const INNER_RADIUS = 46;
-const OUTER_RADIUS = 88;
+const INNER_RADIUS = 50;
+const OUTER_RADIUS = 92;
 const WEDGE_GAP_DEG = 2;
 
 function polarToCartesian(cx: number, cy: number, radius: number, angleDeg: number) {
@@ -167,7 +167,7 @@ export function ScaFlavorWheelSheet({
   return (
     <GlassSheet open={open} title={title} onClose={onClose}>
       <div className="space-y-4">
-        <div className="relative mx-auto h-[200px] w-[200px]">
+        <div className="relative mx-auto h-[200px] w-[200px] rounded-full has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-offset-4 has-[:focus-visible]:outline-[var(--accent)]">
           <svg
             width={WHEEL_SIZE}
             height={WHEEL_SIZE}
@@ -187,19 +187,20 @@ export function ScaFlavorWheelSheet({
                   }}
                   d={WEDGE_PATHS[index]}
                   fill={family.color}
-                  fillOpacity={isActive ? 1 : 0.78}
-                  stroke={isActive ? 'var(--ink-primary)' : 'transparent'}
-                  strokeWidth={isActive ? 2 : 0}
+                  fillOpacity={isActive ? 1 : 0.92}
+                  stroke={isActive ? 'var(--ink-primary)' : 'var(--specular-rim)'}
+                  strokeWidth={isActive ? 2 : 1}
                   role="radio"
                   aria-checked={isActive}
                   aria-label={familyLabel}
                   tabIndex={isActive ? 0 : -1}
                   onClick={() => selectFamily(family.id)}
                   onKeyDown={(e) => handleWedgeKeyDown(e, index)}
-                  className="cursor-pointer outline-none focus-visible:stroke-[var(--ink-primary)] focus-visible:stroke-[2.5]"
+                  className="cursor-pointer outline-none focus-visible:stroke-[var(--accent)] focus-visible:stroke-[2.5]"
                   style={{
                     transform: isActive && !reduced ? 'scale(1.04)' : 'scale(1)',
                     transformOrigin: `${WHEEL_CENTER}px ${WHEEL_CENTER}px`,
+                    transformBox: 'view-box',
                     transition: reduced
                       ? 'none'
                       : 'transform 160ms cubic-bezier(0.16, 1, 0.3, 1), fill-opacity 160ms ease',
@@ -211,7 +212,7 @@ export function ScaFlavorWheelSheet({
 
           <div
             aria-hidden="true"
-            className="pointer-events-none absolute inset-0 flex flex-col items-center justify-center px-12 text-center"
+            className="pointer-events-none absolute inset-0 flex flex-col items-center justify-center px-14 text-center"
           >
             <span
               className="mb-1 h-2 w-2 rounded-full"
