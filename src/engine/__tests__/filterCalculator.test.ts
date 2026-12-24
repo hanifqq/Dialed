@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { getDefaultMethodRecipe } from '../defaults';
 import { calculateFilterBrew, formatDuration } from '../filterCalculator';
+import { applyPresetToRecipe, getBuiltInPresetById } from '../presetsEngine';
 
 describe('formatDuration', () => {
   it('formats seconds as M:SS with zero-padded seconds', () => {
@@ -139,5 +140,70 @@ describe('calculateFilterBrew', () => {
     expect(plan.steps[0].technique).toBe('bloom');
     expect(plan.steps[1].technique).toBe('concentric');
     expect(plan.steps[3].technique).toBe('swirl');
+  });
+
+  it('shifts bloom, subsequent pours, drawdown, and inline M:SS timestamps when bloom_duration_s is 60 or 35', () => {
+    const extended = getDefaultMethodRecipe('hot-v60');
+    extended.bloom_duration_s = 60;
+    const extPlan = calculateFilterBrew(extended);
+
+    expect(extPlan.steps[0]).toMatchObject({ startS: 0, endS: 60 });
+    expect(extPlan.steps[1]).toMatchObject({ startS: 60, endS: 90 });
+    expect(extPlan.steps[2]).toMatchObject({ startS: 90, endS: 120 });
+    expect(extPlan.steps[3]).toMatchObject({ startS: 120, endS: 150 });
+    expect(extPlan.steps[3].note).toContain('2:35');
+    expect(extPlan.baseDrawdownMinS).toBe(165);
+    expect(extPlan.baseDrawdownMaxS).toBe(180);
+    expect(extPlan.expectedDrawdownMinS).toBe(165);
+    expect(extPlan.expectedDrawdownMaxS).toBe(180);
+
+    const shortened = getDefaultMethodRecipe('hot-v60');
+    shortened.bloom_duration_s = 35;
+    const shortPlan = calculateFilterBrew(shortened);
+
+    expect(shortPlan.steps[0]).toMatchObject({ startS: 0, endS: 35 });
+    expect(shortPlan.steps[1]).toMatchObject({ startS: 35, endS: 65 });
+    expect(shortPlan.steps[3].note).toContain('2:10');
+    expect(shortPlan.baseDrawdownMinS).toBe(140);
+    expect(shortPlan.baseDrawdownMaxS).toBe(155);
+  });
+
+  it('scales Tetsu Kasuya 4:6 custom_pour_schedule to 15g / 225g as five 45g pulses', () => {
+    const preset = getBuiltInPresetById('kasuya-4-6')!;
+    const recipe = applyPresetToRecipe('hot-v60', preset);
+    if (recipe.category !== 'filter') throw new Error('Expected filter recipe');
+    recipe.dose_g = 15;
+    recipe.ratio = 15;
+
+    const plan = calculateFilterBrew(recipe);
+    expect(plan.hotWaterG).toBe(225);
+    expect(plan.steps).toHaveLength(5);
+    expect(plan.steps.map((s) => s.deltaG)).toEqual([45, 45, 45, 45, 45]);
+    expect(plan.steps.map((s) => s.cumulativeG)).toEqual([45, 90, 135, 180, 225]);
+  });
+
+  it('preserves Lance Hedrick 1-2-1 default 120s bloom untouched', () => {
+    const preset = getBuiltInPresetById('hedrick-121')!;
+    const recipe = applyPresetToRecipe('hot-v60', preset);
+    if (recipe.category !== 'filter') throw new Error('Expected filter recipe');
+
+    const plan = calculateFilterBrew(recipe);
+    expect(plan.steps).toHaveLength(2);
+    expect(plan.steps[0]).toMatchObject({ startS: 0, endS: 120, deltaG: 45, cumulativeG: 45 });
+    expect(plan.steps[1]).toMatchObject({ startS: 120, endS: 175, deltaG: 206, cumulativeG: 251 });
+    expect(plan.expectedDrawdownMinS).toBe(160);
+    expect(plan.expectedDrawdownMaxS).toBe(185);
+  });
+
+  it('returns Indonesian drawdownHint when lang is id', () => {
+    const fine = getDefaultMethodRecipe('hot-v60');
+    fine.grind_microns = 560;
+    const finePlan = calculateFilterBrew(fine, 'id');
+    expect(finePlan.drawdownHint).toContain('Gilingan lebih halus');
+
+    const coarse = getDefaultMethodRecipe('hot-v60');
+    coarse.grind_microns = 800;
+    const coarsePlan = calculateFilterBrew(coarse, 'id');
+    expect(coarsePlan.drawdownHint).toContain('Gilingan lebih kasar');
   });
 });
