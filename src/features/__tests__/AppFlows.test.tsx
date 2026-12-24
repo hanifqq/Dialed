@@ -246,9 +246,12 @@ describe('Dialed AppFlows integration (Task 10)', () => {
 
     fireEvent.click(screen.getByRole('button', { name: /Troubleshoot/i }));
     const dialog = screen.getByRole('dialog', { name: /Troubleshoot/i });
-    const pourMinusBtn = within(dialog).getByRole('button', { name: /Pour count -1/i });
-    expect(pourMinusBtn).toBeDisabled();
-    expect(pourMinusBtn).toHaveTextContent(/At limit/i);
+    const pourMinusBtns = within(dialog).getAllByRole('button', { name: /Pour count -1/i });
+    expect(pourMinusBtns.length).toBeGreaterThan(0);
+    for (const btn of pourMinusBtns) {
+      expect(btn).toBeDisabled();
+      expect(btn).toHaveTextContent(/At limit/i);
+    }
 
     container.querySelectorAll('.motion-tier-2').forEach((el) => {
       expect(el).toHaveAttribute('data-motion-tier', '2');

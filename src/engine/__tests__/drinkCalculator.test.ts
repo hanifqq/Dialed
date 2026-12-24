@@ -1,6 +1,11 @@
 import { describe, expect, it } from 'vitest';
 import { getDefaultDrinkRecipe } from '../defaults';
-import { calculateDrinkBuild, DRINK_RATIO_BOUNDS } from '../drinkCalculator';
+import {
+  calculateDrinkBuild,
+  DRINK_RATIO_BOUNDS,
+  solveEspressoForCupRatio,
+  solveProportionalEspressoForCup,
+} from '../drinkCalculator';
 
 describe('drinkCalculator', () => {
   it('exposes ratio and format bounds for all 6 drinks', () => {
@@ -179,5 +184,97 @@ describe('drinkCalculator', () => {
 
     expect(build.totalVolumeMl).toBe(72);
     expect(build.layers.map((l) => l.ingredient)).toEqual(['espresso', 'milk']);
+  });
+
+  it('locks espresso_g at 36g in 8 oz fit_cup Hot Cafe Latte with 168g milk, 4.7 ratio, and milkier cue', () => {
+    const recipe = {
+      ...getDefaultDrinkRecipe('cafe-latte'),
+      mode: 'hot' as const,
+      scale_mode: 'fit_cup' as const,
+      cup_size_oz: 8 as const,
+      espresso_g: 36,
+    };
+
+    const build = calculateDrinkBuild(recipe);
+
+    expect(build.scaleMode).toBe('fit_cup');
+    expect(build.espressoG).toBe(36);
+    expect(build.targetFillMl).toBe(204);
+    expect(build.layers.find((l) => l.ingredient === 'milk')?.amountG).toBe(168);
+    expect(build.effectiveRatio).toBe(4.7);
+    expect(build.strengthCue).toBe('milkier');
+    expect(build.isOverflow).toBe(false);
+  });
+
+  it('computes ratio_locked 36g Hot Cafe Latte with 119g milk', () => {
+    const recipe = {
+      ...getDefaultDrinkRecipe('cafe-latte'),
+      mode: 'hot' as const,
+      scale_mode: 'ratio_locked' as const,
+      espresso_g: 36,
+    };
+
+    const build = calculateDrinkBuild(recipe);
+
+    expect(build.espressoG).toBe(36);
+    expect(build.effectiveRatio).toBe(3.3);
+    expect(build.layers.find((l) => l.ingredient === 'milk')?.amountG).toBe(119);
+    expect(build.strengthCue).toBe('balanced');
+  });
+
+  it('solves proportional espresso for 8 oz Hot Cafe Latte as 47g and back-solves target ratio', () => {
+    const recipe = {
+      ...getDefaultDrinkRecipe('cafe-latte'),
+      mode: 'hot' as const,
+      scale_mode: 'fit_cup' as const,
+      cup_size_oz: 8 as const,
+      espresso_g: 36,
+    };
+
+    expect(solveProportionalEspressoForCup(recipe)).toBe(47);
+    expect(solveEspressoForCupRatio(recipe, 2.5)).toBe(58);
+    expect(solveEspressoForCupRatio(recipe, 0.5)).toBe(90);
+  });
+
+  it('applies manual ice_g and syrup_g overrides and flags fit_cup overflow', () => {
+    const shaken = {
+      ...getDefaultDrinkRecipe('iced-shaken-espresso'),
+      scale_mode: 'ratio_locked' as const,
+      espresso_g: 40,
+      ice_g: 120,
+      syrup_g: 20,
+    };
+    const shakenBuild = calculateDrinkBuild(shaken);
+    expect(shakenBuild.iceG).toBe(120);
+    expect(shakenBuild.syrupG).toBe(20);
+    expect(shakenBuild.layers.find((l) => l.ingredient === 'milk')?.amountG).toBe(50);
+
+    const overflowLatte = {
+      ...getDefaultDrinkRecipe('cafe-latte'),
+      mode: 'iced' as const,
+      scale_mode: 'fit_cup' as const,
+      cup_size_oz: 8 as const,
+      espresso_g: 90,
+      ice_g: 120,
+    };
+    const overflowBuild = calculateDrinkBuild(overflowLatte);
+    expect(overflowBuild.isOverflow).toBe(true);
+    expect(overflowBuild.layers.find((l) => l.ingredient === 'milk')?.amountG).toBe(0);
+    expect(overflowBuild.cupLabel).toBe('Cup too small for this espresso + ice');
+  });
+
+  it('localizes cup labels, strength cues, and layer labels in Bahasa Indonesia', () => {
+    const recipe = {
+      ...getDefaultDrinkRecipe('cafe-latte'),
+      mode: 'hot' as const,
+      scale_mode: 'fit_cup' as const,
+      cup_size_oz: 8 as const,
+      espresso_g: 36,
+    };
+
+    const build = calculateDrinkBuild(recipe, 'id');
+    expect(build.cupLabel).toBe('Pas 8 oz');
+    expect(build.strengthLabel).toBe('Lebih Susu');
+    expect(build.layers[1].label).toBe('Susu Steam');
   });
 });

@@ -215,10 +215,99 @@ describe('troubleshootEngine', () => {
         const result = applyDrinkFix(recipe, ratioFix);
 
         expect(result.recipe.ratio_override).toBeGreaterThan(bounds.defaultRatio);
-        expect(result.recipe.ratio_override).toBeLessThanOrEqual(bounds.max);
+        expect(result.recipe.ratio_override).toBeLessThanOrEqual(6.0);
         expect(recipe.ratio_override).toBe(beforeRatio);
         expect(result.note.length).toBeGreaterThan(0);
         expect(result.summary.length).toBeGreaterThan(0);
+      }
+    });
+
+    it('steps espresso_g ±9g in ratio_locked and ±6g in fit_cup', () => {
+      const ratioLocked = {
+        ...getDefaultDrinkRecipe('cafe-latte'),
+        scale_mode: 'ratio_locked' as const,
+        espresso_g: 36,
+      };
+      const rlSymptoms = getDrinkTroubleshootSymptoms(ratioLocked);
+      const rlMilky = rlSymptoms.find((s) => s.id === 'drink-too-milky')!;
+      const rlEspressoFix = rlMilky.fixes.find((f) => f.kind === 'espresso_g')!;
+      expect(rlEspressoFix.label).toBe('Espresso +9g');
+      const rlApplied = applyDrinkFix(ratioLocked, rlEspressoFix);
+      expect(rlApplied.recipe.espresso_g).toBe(45);
+
+      const fitCup = {
+        ...getDefaultDrinkRecipe('cafe-latte'),
+        mode: 'hot' as const,
+        scale_mode: 'fit_cup' as const,
+        cup_size_oz: 8 as const,
+        espresso_g: 36,
+      };
+      const fcSymptoms = getDrinkTroubleshootSymptoms(fitCup);
+      const fcStrong = fcSymptoms.find((s) => s.id === 'drink-too-strong')!;
+      const fcMilky = fcSymptoms.find((s) => s.id === 'drink-too-milky')!;
+      expect(fcStrong.fixes.map((f) => f.label)).toEqual(['Espresso -6g']);
+      expect(fcMilky.fixes.map((f) => f.label)).toEqual(['Espresso +6g']);
+
+      const fcApplied = applyDrinkFix(fitCup, fcStrong.fixes[0]);
+      expect(fcApplied.recipe.espresso_g).toBe(30);
+    });
+  });
+
+  describe('SCA-linked channeling and stale symptoms + bloom_duration + ID localization', () => {
+    it('exposes hot-v60-channeling, iced-v60-channeling, hot-v60-stale, iced-v60-stale, and espresso-stale', () => {
+      const hot = getMethodTroubleshootSymptoms(getDefaultMethodRecipe('hot-v60'), 'generic-microns', null);
+      const iced = getMethodTroubleshootSymptoms(
+        getDefaultMethodRecipe('japanese-iced-v60'),
+        'generic-microns',
+        null,
+      );
+      const esp = getMethodTroubleshootSymptoms(getDefaultMethodRecipe('espresso'), 'generic-microns', null);
+
+      expect(hot.some((s) => s.id === 'hot-v60-channeling')).toBe(true);
+      expect(hot.some((s) => s.id === 'hot-v60-stale')).toBe(true);
+      expect(iced.some((s) => s.id === 'iced-v60-channeling')).toBe(true);
+      expect(iced.some((s) => s.id === 'iced-v60-stale')).toBe(true);
+      expect(esp.some((s) => s.id === 'espresso-stale')).toBe(true);
+    });
+
+    it('applies bloom_duration fix to set bloom_duration_s to 35 and disables when already 35', () => {
+      const recipe = getDefaultMethodRecipe('hot-v60');
+      const symptoms = getMethodTroubleshootSymptoms(recipe, 'generic-microns', null);
+      const stale = symptoms.find((s) => s.id === 'hot-v60-stale')!;
+      const bloomFix = stale.fixes.find((f) => f.kind === 'bloom_duration')!;
+
+      expect(bloomFix.disabled).toBe(false);
+      const applied = applyMethodFix(recipe, bloomFix, 'generic-microns');
+      expect(applied.recipe.category).toBe('filter');
+      if (applied.recipe.category === 'filter') {
+        expect(applied.recipe.bloom_duration_s).toBe(35);
+      }
+
+      const afterSymptoms = getMethodTroubleshootSymptoms(applied.recipe, 'generic-microns', null);
+      const afterBloomFix = afterSymptoms
+        .find((s) => s.id === 'hot-v60-stale')!
+        .fixes.find((f) => f.kind === 'bloom_duration')!;
+      expect(afterBloomFix.disabled).toBe(true);
+    });
+
+    it('localizes method and drink symptoms in Bahasa Indonesia without em dashes', () => {
+      const methodSymptoms = getMethodTroubleshootSymptoms(
+        getDefaultMethodRecipe('hot-v60'),
+        'timemore-c5-esp',
+        null,
+        'id',
+      );
+      const drinkSymptoms = getDrinkTroubleshootSymptoms(getDefaultDrinkRecipe('cafe-latte'), 'id');
+
+      for (const s of [...methodSymptoms, ...drinkSymptoms]) {
+        expect(s.title.trim().length).toBeGreaterThan(0);
+        expect(s.scienceNote.trim().length).toBeGreaterThan(0);
+        expect(s.title).not.toContain('—');
+        expect(s.scienceNote).not.toContain('—');
+        for (const f of s.fixes) {
+          expect(f.label.trim().length).toBeGreaterThan(0);
+          expect(f.label).not.toContain('—');
+        }
       }
     });
   });
