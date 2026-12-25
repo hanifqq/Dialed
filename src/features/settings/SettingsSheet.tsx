@@ -15,6 +15,16 @@ export const GRINDER_SHORT_NAMES: Record<GrinderId, string> = {
   'generic-microns': 'Microns',
 };
 
+export function getGrinderShortLabel(
+  grinderId: GrinderId,
+  t: (key: TranslationKey) => string,
+): string {
+  if (grinderId === 'generic-microns') {
+    return t('settings.grinderShort.generic-microns');
+  }
+  return GRINDER_SHORT_NAMES[grinderId];
+}
+
 const GRINDER_FORMAT_KEYS: Record<GrinderId, TranslationKey> = {
   'timemore-c5-esp': 'settings.grinderFormat.timemore-c5-esp',
   'comandante-c40': 'settings.grinderFormat.comandante-c40',
@@ -64,7 +74,11 @@ export function SettingsSheet({ open, onClose, onOpenScience }: SettingsSheetPro
                   }`}
                 >
                   <div className="min-w-0">
-                    <div className="text-sm font-semibold">{preset.name}</div>
+                    <div className="text-sm font-semibold">
+                      {preset.id === 'generic-microns'
+                        ? t('settings.grinderName.generic-microns')
+                        : preset.name}
+                    </div>
                     <div className="text-xs text-[var(--ink-secondary)]">
                       {t(GRINDER_FORMAT_KEYS[preset.id])}
                     </div>

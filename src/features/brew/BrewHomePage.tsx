@@ -13,21 +13,14 @@ import { getFreshnessStatus } from '../../engine/beanEngine';
 import { calculateEspressoShot } from '../../engine/espressoCalculator';
 import { calculateFilterBrew, formatDuration } from '../../engine/filterCalculator';
 import { formatTemp, micronsToSetting } from '../../engine/grinderEngine';
-import type { BrewMethodId, GrinderId } from '../../engine/types';
+import type { BrewMethodId } from '../../engine/types';
 import { useTranslation } from '../../i18n/useTranslation';
 import { useDialedStore } from '../../store/useDialedStore';
+import { getGrinderShortLabel } from '../settings/SettingsSheet';
 
 export interface BrewHomePageProps {
   onOpenSettings: () => void;
 }
-
-const GRINDER_SHORT_NAMES: Record<GrinderId, string> = {
-  'timemore-c5-esp': 'C5 ESP',
-  'comandante-c40': 'C40',
-  '1zpresso-k-ultra': 'K-Ultra',
-  'niche-zero': 'Niche Zero',
-  'generic-microns': 'Microns',
-};
 
 function formatTitleCase(value: string): string {
   return value.charAt(0).toUpperCase() + value.slice(1);
@@ -146,7 +139,7 @@ export function BrewHomePage({ onOpenSettings }: BrewHomePageProps) {
     },
   ];
 
-  const grinderShort = GRINDER_SHORT_NAMES[preferences.grinder_id];
+  const grinderShort = getGrinderShortLabel(preferences.grinder_id, t);
 
   return (
     <AppShell

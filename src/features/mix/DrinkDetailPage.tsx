@@ -17,7 +17,7 @@ import { AppShell } from '../../components/layout/AppShell';
 import { GlassCard } from '../../components/ui/GlassCard';
 import { SegmentedPill } from '../../components/ui/SegmentedPill';
 import { getDefaultDrinkRecipe } from '../../engine/defaults';
-import { calculateDrinkBuild } from '../../engine/drinkCalculator';
+import { calculateDrinkBuild, DRINK_EDIT_BOUNDS } from '../../engine/drinkCalculator';
 import type { CupSizeOz, DrinkId, DrinkMode, DrinkScaleMode } from '../../engine/types';
 import { useTranslation } from '../../i18n/useTranslation';
 import { useDialedStore } from '../../store/useDialedStore';
@@ -130,12 +130,20 @@ export function DrinkDetailPage({ onOpenTroubleshoot }: DrinkDetailPageProps) {
     );
   };
 
+  const clampedEspressoG = Math.min(
+    DRINK_EDIT_BOUNDS.espresso_g.max,
+    Math.max(
+      DRINK_EDIT_BOUNDS.espresso_g.min,
+      Math.round(recipe.espresso_g ?? build.espressoG),
+    ),
+  );
+
   const handleScaleModeChange = (nextScaleMode: DrinkScaleMode) => {
     updateDrinkRecipe(validDrinkId, {
       ...recipe,
       scale_mode: nextScaleMode,
       lock_mode: nextScaleMode === 'fit_cup' ? 'cup' : 'shots',
-      espresso_g: recipe.espresso_g ?? build.espressoG,
+      espresso_g: clampedEspressoG,
     });
   };
 
@@ -395,7 +403,7 @@ export function DrinkDetailPage({ onOpenTroubleshoot }: DrinkDetailPageProps) {
                           cup_size_oz: size,
                           scale_mode: 'fit_cup',
                           lock_mode: 'cup',
-                          espresso_g: recipe.espresso_g ?? build.espressoG,
+                          espresso_g: clampedEspressoG,
                         })
                       }
                       className={`min-h-[44px] min-w-[44px] flex-1 rounded-xl border px-3 text-xs font-semibold tabular-nums transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--accent)] ${

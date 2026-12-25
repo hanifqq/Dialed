@@ -4,8 +4,6 @@ import {
   calculateDrinkBuild,
   DRINK_EDIT_BOUNDS,
   DRINK_RATIO_BOUNDS,
-  getEffectiveDrinkScaleMode,
-  getEffectiveEspressoG,
   solveEspressoForCupRatio,
   solveProportionalEspressoForCup,
 } from '../../engine/drinkCalculator';
@@ -114,11 +112,11 @@ function buildDrinkSpec(
   t: (key: TranslationKey, vars?: Record<string, string | number>) => string,
 ): DrinkAdjusterSpec {
   const build = calculateDrinkBuild(recipe, lang);
-  const scaleMode = recipe.scale_mode ?? getEffectiveDrinkScaleMode(recipe);
+  const scaleMode = build.scaleMode;
 
   if (param === 'espresso') {
     const bounds = DRINK_EDIT_BOUNDS.espresso_g;
-    const current = getEffectiveEspressoG(recipe);
+    const current = clamp(Math.round(build.espressoG), bounds.min, bounds.max);
     const update = (nextVal: number) => {
       onChange({
         ...recipe,
@@ -156,11 +154,10 @@ function buildDrinkSpec(
     const bounds = DRINK_EDIT_BOUNDS.ratio_override;
     const drinkBounds = DRINK_RATIO_BOUNDS[recipe.id];
     const isFitCup = build.scaleMode === 'fit_cup';
-    const current = clamp(
-      isFitCup ? build.effectiveRatio : recipe.ratio_override ?? drinkBounds.defaultRatio,
-      bounds.min,
-      bounds.max,
-    );
+    const rawDisplayRatio = isFitCup
+      ? build.effectiveRatio
+      : recipe.ratio_override ?? drinkBounds.defaultRatio;
+    const sliderValue = clamp(rawDisplayRatio, bounds.min, bounds.max);
 
     const applyRatioTarget = (targetRatio: number) => {
       const clampedRatio = clamp(round2(targetRatio), bounds.min, bounds.max);
@@ -183,12 +180,18 @@ function buildDrinkSpec(
 
     const stepRatio = (dir: -1 | 1) => {
       if (!isFitCup) {
-        applyRatioTarget(round1(current + dir * bounds.step));
+        applyRatioTarget(round1(sliderValue + dir * bounds.step));
         return;
       }
-      // Step until integer espresso_g moves so every tap visibly updates the cup ratio.
+      // Step to the nearest bound first when effectiveRatio sits outside 0.5..6.0,
+      // then walk until integer espresso_g moves so every tap visibly updates the ratio.
       const currentEspresso = build.espressoG;
-      let candidate = clamp(round1(current + dir * bounds.step), bounds.min, bounds.max);
+      let candidate =
+        rawDisplayRatio > bounds.max && dir < 0
+          ? bounds.max
+          : rawDisplayRatio < bounds.min && dir > 0
+            ? bounds.min
+            : clamp(round1(rawDisplayRatio + dir * bounds.step), bounds.min, bounds.max);
       let nextEspresso = solveEspressoForCupRatio(recipe, candidate);
       while (
         nextEspresso === currentEspresso &&
@@ -205,27 +208,35 @@ function buildDrinkSpec(
       });
     };
 
+    const formattedDisplay = formatRatioValue(rawDisplayRatio);
+
     return {
-      primaryDisplay: formatRatioValue(current),
+      primaryDisplay: formattedDisplay,
       detailLine: isFitCup ? t('adjuster.fitCupRatioHint') : undefined,
       sliderLabel: t('adjuster.ratioSliderLabel'),
       min: bounds.min,
       max: bounds.max,
       step: bounds.step,
-      value: current,
+      value: sliderValue,
       minLabel: `1:${bounds.min.toFixed(1)}`,
       maxLabel: `1:${bounds.max.toFixed(1)}`,
-      ariaValueText: formatRatioValue(current),
+      ariaValueText: formattedDisplay,
       decreaseLabel: t('adjuster.decreaseRatio'),
       increaseLabel: t('adjuster.increaseRatio'),
-      atMin: isFitCup ? build.espressoG >= DRINK_EDIT_BOUNDS.espresso_g.max : current <= bounds.min,
-      atMax: isFitCup ? build.espressoG <= DRINK_EDIT_BOUNDS.espresso_g.min : current >= bounds.max,
+      atMin: isFitCup
+        ? build.effectiveRatio <= bounds.min ||
+          solveEspressoForCupRatio(recipe, bounds.min) <= build.espressoG
+        : sliderValue <= bounds.min,
+      atMax: isFitCup
+        ? build.effectiveRatio >= bounds.max ||
+          solveEspressoForCupRatio(recipe, bounds.max) >= build.espressoG
+        : sliderValue >= bounds.max,
       onStep: stepRatio,
       onSliderChange: applyRatioTarget,
       presets: buildRatioPresets(drinkBounds.defaultRatio, drinkBounds.step).map((val) => ({
         key: val,
         label: formatRatioValue(val),
-        active: Math.abs(current - val) < 0.05,
+        active: Math.abs(rawDisplayRatio - val) < 0.05,
         onSelect: () => applyRatioTarget(val),
       })),
     };
@@ -323,7 +334,7 @@ export function DrinkAdjusterSheet({
 
   const activeParam = param ?? 'espresso';
   const spec = param ? buildDrinkSpec(param, recipe, lang, onChange, t) : null;
-  const scaleMode = recipe.scale_mode ?? getEffectiveDrinkScaleMode(recipe);
+  const scaleMode = calculateDrinkBuild(recipe, lang).scaleMode;
 
   const myEspressoYield = clamp(
     Math.round(calculateEspressoShot(espressoRecipe).targetYieldG),

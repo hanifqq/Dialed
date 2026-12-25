@@ -6,7 +6,7 @@ import { calculateDrinkBuild } from '../../engine/drinkCalculator';
 import type { DrinkId, DrinkMode } from '../../engine/types';
 import { useTranslation } from '../../i18n/useTranslation';
 import { useDialedStore } from '../../store/useDialedStore';
-import { GRINDER_SHORT_NAMES } from '../settings/SettingsSheet';
+import { getGrinderShortLabel } from '../settings/SettingsSheet';
 
 export interface MixHomePageProps {
   onOpenSettings: () => void;
@@ -26,7 +26,7 @@ export function MixHomePage({ onOpenSettings }: MixHomePageProps) {
   const { lang, t } = useTranslation();
   const drinks = useDialedStore((s) => s.drinks);
   const preferences = useDialedStore((s) => s.preferences);
-  const grinderShort = GRINDER_SHORT_NAMES[preferences.grinder_id];
+  const grinderShort = getGrinderShortLabel(preferences.grinder_id, t);
 
   const formatModePill = (modes: DrinkMode[]): string => {
     if (modes.includes('hot') && modes.includes('iced')) return t('mixHome.hotIced');

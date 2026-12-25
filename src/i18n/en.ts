@@ -364,6 +364,8 @@ export const en = {
   'settings.grinder': 'Grinder',
   'settings.grinderHeading': 'Grinder Calibration',
   'settings.grinderNote': 'Approximate calibration reference. Switching grinders keeps saved micron targets.',
+  'settings.grinderName.generic-microns': 'Generic (µm only)',
+  'settings.grinderShort.generic-microns': 'Microns',
   'settings.grinderFormat.timemore-c5-esp': 'rotation.number.subclick (50 clicks/rot, 5 sub/num)',
   'settings.grinderFormat.comandante-c40': 'N clicks (30 µm/click)',
   'settings.grinderFormat.1zpresso-k-ultra': 'major.sub (100 clicks/rot, 12 µm/step)',

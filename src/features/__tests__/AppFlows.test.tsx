@@ -534,4 +534,97 @@ describe('Dialed AppFlows integration (Task 10)', () => {
     expect(espressoCards[0]).toHaveTextContent('From tasting notes');
     expect(espressoCards[0]).toHaveTextContent('Sour + Bitter / Channeling');
   });
+
+  test('fit_cup Ratio mode on 12 oz Hot Cafe Latte displays 1:7.4, disables Increase Ratio, and steps down to 1:6.0 first', () => {
+    window.location.hash = '#/mix/cafe-latte';
+    render(<App />);
+
+    fireEvent.click(screen.getByRole('tab', { name: 'Fit to Cup' }));
+    const paramsRegion = screen.getByRole('region', { name: /Drink parameters/i });
+    fireEvent.click(within(paramsRegion).getByRole('button', { name: /Ratio/i }));
+
+    const ratioDialog = screen.getByRole('dialog', { name: 'Adjust Ratio' });
+    expect(ratioDialog).toHaveTextContent('1:7.4');
+    const slider = within(ratioDialog).getByRole('slider', { name: /Brew ratio/i });
+    expect(slider).toHaveValue('6');
+    expect(slider).toHaveAttribute('aria-valuetext', '1:7.4');
+
+    const increaseBtn = within(ratioDialog).getByRole('button', { name: 'Increase Ratio' });
+    const decreaseBtn = within(ratioDialog).getByRole('button', { name: 'Decrease Ratio' });
+    expect(increaseBtn).toBeDisabled();
+    expect(decreaseBtn).not.toBeDisabled();
+
+    fireEvent.click(decreaseBtn);
+    expect(useDialedStore.getState().drinks['cafe-latte'].recipe.espresso_g).toBe(43);
+    expect(ratioDialog).toHaveTextContent('1:6.0');
+    expect(within(ratioDialog).getByRole('button', { name: 'Increase Ratio' })).toBeDisabled();
+  });
+
+  test('Legacy lock_mode cup compatibility clamps espresso_g to <=90g on 16 oz Latte and keeps Cortado ratio_locked', () => {
+    const latte = useDialedStore.getState().drinks['cafe-latte'].recipe;
+    useDialedStore.getState().updateDrinkRecipe('cafe-latte', {
+      ...latte,
+      lock_mode: 'cup',
+      cup_size_oz: 16,
+      espresso_g: undefined,
+      scale_mode: undefined,
+    });
+
+    window.location.hash = '#/mix/cafe-latte';
+    const latteRender = render(<App />);
+
+    const paramsRegion = screen.getByRole('region', { name: /Drink parameters/i });
+    fireEvent.click(within(paramsRegion).getByRole('button', { name: /Espresso/i }));
+    const espressoDialog = screen.getByRole('dialog', { name: 'Adjust Espresso' });
+    expect(espressoDialog).toHaveTextContent('90g');
+    fireEvent.click(within(espressoDialog).getByRole('button', { name: 'Close' }));
+
+    fireEvent.click(screen.getByRole('button', { name: '16 oz' }));
+    expect(useDialedStore.getState().drinks['cafe-latte'].recipe.espresso_g).toBe(90);
+    latteRender.unmount();
+
+    const cortado = useDialedStore.getState().drinks.cortado.recipe;
+    useDialedStore.getState().updateDrinkRecipe('cortado', {
+      ...cortado,
+      lock_mode: 'cup',
+      cup_size_oz: 8,
+      espresso_g: undefined,
+      scale_mode: undefined,
+    });
+
+    window.location.hash = '#/mix/cortado';
+    render(<App />);
+    expect(screen.getByRole('tab', { name: 'Ratio-Locked' })).toHaveAttribute('aria-selected', 'true');
+    expect(screen.queryByRole('group', { name: 'Cup Size' })).not.toBeInTheDocument();
+  });
+
+  test('App closes sheets on navigation while preserving UndoToast, guards Science/Settings overlap, and localizes Generic microns', async () => {
+    window.location.hash = '#/brew/hot-v60';
+    render(<App />);
+
+    fireEvent.click(screen.getByRole('button', { name: /Troubleshoot/i }));
+    const dialog = screen.getByRole('dialog', { name: /Troubleshoot/i });
+    fireEvent.click(within(dialog).getAllByRole('button', { name: /Grind -3 clicks/i })[0]);
+
+    await waitFor(() => {
+      expect(screen.queryByRole('dialog', { name: /Troubleshoot/i })).not.toBeInTheDocument();
+    });
+    expect(screen.getByRole('status')).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Back to Brew Home' }));
+    expect(screen.getByRole('status')).toBeInTheDocument();
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole('button', { name: /Open settings/i }));
+    const settingsDialog = screen.getByRole('dialog', { name: 'Settings' });
+    fireEvent.click(within(settingsDialog).getByRole('tab', { name: 'ID' }));
+
+    const idSettings = screen.getByRole('dialog', { name: 'Pengaturan' });
+    fireEvent.click(within(idSettings).getByRole('button', { name: /Umum \(µm saja\)/i }));
+    expect(screen.getByRole('button', { name: 'Buka pengaturan' })).toHaveTextContent('Mikron · °C');
+
+    fireEvent.click(within(idSettings).getByRole('button', { name: /Sains & Sumber/i }));
+    expect(screen.getAllByRole('dialog')).toHaveLength(1);
+    expect(screen.getByRole('dialog', { name: /Sains & Sumber/i })).toBeInTheDocument();
+  });
 });

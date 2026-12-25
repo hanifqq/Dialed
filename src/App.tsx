@@ -81,10 +81,12 @@ function AppContent() {
 
       {/* Keep global brew-mode overlays inside [data-theme="brew"] without mutating documentElement. */}
       <div data-theme={isBrewTimerRoute ? 'brew' : undefined} className="contents">
-        <TroubleshootSheet
-          target={troubleshootTarget}
-          onClose={() => setTroubleshootTarget(null)}
-        />
+        <div key={location.pathname} className="contents">
+          <TroubleshootSheet
+            target={troubleshootTarget}
+            onClose={() => setTroubleshootTarget(null)}
+          />
+        </div>
 
         <UndoToast
           toast={undoToast}
@@ -93,18 +95,22 @@ function AppContent() {
         />
       </div>
 
-      {!scienceOpen && (
-        <SettingsSheet
-          open={settingsOpen}
-          onClose={() => setSettingsOpen(false)}
-          onOpenScience={() => {
-            setSettingsOpen(false);
-            setScienceOpen(true);
-          }}
-        />
-      )}
+      <div key={location.pathname} className="contents">
+        {!scienceOpen && (
+          <SettingsSheet
+            open={settingsOpen}
+            onClose={() => setSettingsOpen(false)}
+            onOpenScience={() => {
+              setSettingsOpen(false);
+              setScienceOpen(true);
+            }}
+          />
+        )}
 
-      <ScienceSourcesModal open={scienceOpen} onClose={() => setScienceOpen(false)} />
+        {!settingsOpen && (
+          <ScienceSourcesModal open={scienceOpen} onClose={() => setScienceOpen(false)} />
+        )}
+      </div>
     </>
   );
 }

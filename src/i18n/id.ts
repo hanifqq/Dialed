@@ -366,6 +366,8 @@ export const id: Record<TranslationKey, string> = {
   'settings.grinder': 'Grinder',
   'settings.grinderHeading': 'Kalibrasi Grinder',
   'settings.grinderNote': 'Referensi kalibrasi perkiraan. Mengganti grinder mempertahankan target mikron tersimpan.',
+  'settings.grinderName.generic-microns': 'Umum (µm saja)',
+  'settings.grinderShort.generic-microns': 'Mikron',
   'settings.grinderFormat.timemore-c5-esp': 'rotasi.angka.subklik (50 klik/rot, 5 sub/angka)',
   'settings.grinderFormat.comandante-c40': 'N klik (30 µm/klik)',
   'settings.grinderFormat.1zpresso-k-ultra': 'utama.sub (100 klik/rot, 12 µm/langkah)',
