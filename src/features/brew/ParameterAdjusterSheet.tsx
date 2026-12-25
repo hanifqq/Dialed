@@ -8,6 +8,8 @@ import {
   stepSettingByClicks,
 } from '../../engine/grinderEngine';
 import type { EspressoRecipeConfig, GrinderId, RecipeConfig } from '../../engine/types';
+import type { TranslationKey } from '../../i18n/en';
+import { useTranslation } from '../../i18n/useTranslation';
 
 export type AdjusterParamKey =
   | 'dose_g'
@@ -61,12 +63,12 @@ function roundToStep(value: number, step: number): number {
   return Number((Math.round(value / step) * step).toFixed(4));
 }
 
-const PARAM_TITLES: Record<AdjusterParamKey, string> = {
-  dose_g: 'Adjust Dose',
-  ratio: 'Adjust Ratio',
-  water_temp_c: 'Adjust Temp',
-  grind_microns: 'Adjust Grind',
-  pre_infusion_s: 'Adjust Pre-Infusion',
+const PARAM_TITLE_KEYS: Record<AdjusterParamKey, TranslationKey> = {
+  dose_g: 'adjuster.titleDose',
+  ratio: 'adjuster.titleRatio',
+  water_temp_c: 'adjuster.titleTemp',
+  grind_microns: 'adjuster.titleGrind',
+  pre_infusion_s: 'adjuster.titlePreInfusion',
 };
 
 function buildSpec(
@@ -75,6 +77,7 @@ function buildSpec(
   grinderId: GrinderId,
   tempUnit: 'C' | 'F',
   onChange: (nextRecipe: RecipeConfig) => void,
+  t: (key: TranslationKey, vars?: Record<string, string | number>) => string,
 ): NumericAdjusterSpec {
   const isEspresso = recipe.category === 'espresso';
 
@@ -89,22 +92,27 @@ function buildSpec(
       primaryDisplay: setting.shortLabel,
       detailLine: (
         <>
-          {recipe.grind_microns} µm
+          {t('adjuster.microns', { microns: recipe.grind_microns })}
           {setting.atLimit !== null && (
-            <span className="ml-2 font-medium text-[var(--ink-primary)]">· At grinder limit</span>
+            <span className="ml-2 font-medium text-[var(--ink-primary)]">
+              {t('adjuster.atGrinderLimitInline')}
+            </span>
           )}
         </>
       ),
-      sliderLabel: 'Grind size in microns',
+      sliderLabel: t('adjuster.grindSliderLabel'),
       min: bounds.min,
       max: bounds.max,
       step: bounds.step,
       value: sliderValue,
-      minLabel: `Finer (${bounds.min} µm)`,
-      maxLabel: `Coarser (${bounds.max} µm)`,
-      ariaValueText: `${setting.shortLabel}, ${recipe.grind_microns} microns`,
-      decreaseLabel: 'Decrease Grind',
-      increaseLabel: 'Increase Grind',
+      minLabel: t('adjuster.finerBound', { microns: bounds.min }),
+      maxLabel: t('adjuster.coarserBound', { microns: bounds.max }),
+      ariaValueText: t('adjuster.grindAriaValue', {
+        label: setting.shortLabel,
+        microns: recipe.grind_microns,
+      }),
+      decreaseLabel: t('adjuster.decreaseGrind'),
+      increaseLabel: t('adjuster.increaseGrind'),
       atMin: sliderValue <= bounds.min || setting.atLimit === 'min',
       atMax: sliderValue >= bounds.max || setting.atLimit === 'max',
       onStep: (dir) => {
@@ -133,24 +141,24 @@ function buildSpec(
       onChange({ ...espressoRecipe, pre_infusion_s: clamp(Math.round(next), bounds.min, bounds.max) });
 
     return {
-      primaryDisplay: current === 0 ? 'Off (0s)' : `${current}s`,
-      detailLine: 'Low-pressure wetting phase before full pump pressure',
-      sliderLabel: 'Pre-infusion seconds',
+      primaryDisplay: current === 0 ? t('cheatsheet.offWithZero') : `${current}s`,
+      detailLine: t('adjuster.preInfusionDesc'),
+      sliderLabel: t('adjuster.preInfusionSliderLabel'),
       min: bounds.min,
       max: bounds.max,
       step: bounds.step,
       value: current,
-      minLabel: '0s (Off)',
-      maxLabel: '15s',
-      decreaseLabel: 'Decrease Pre-Infusion',
-      increaseLabel: 'Increase Pre-Infusion',
+      minLabel: t('adjuster.preInfusionMin'),
+      maxLabel: t('adjuster.preInfusionMax'),
+      decreaseLabel: t('adjuster.decreasePreInfusion'),
+      increaseLabel: t('adjuster.increasePreInfusion'),
       atMin: current <= bounds.min,
       atMax: current >= bounds.max,
       onStep: (dir) => update(current + dir * bounds.step),
       onSliderChange: update,
       presets: [0, 4, 6, 8, 10].map((val) => ({
         key: val,
-        label: val === 0 ? 'Off (0s)' : `${val}s`,
+        label: val === 0 ? t('cheatsheet.offWithZero') : `${val}s`,
         active: current === val,
         onSelect: () => update(val),
       })),
@@ -179,15 +187,15 @@ function buildSpec(
 
     return {
       primaryDisplay: `${current}g`,
-      sliderLabel: 'Coffee dose in grams',
+      sliderLabel: t('adjuster.doseSliderLabel'),
       min: bounds.min,
       max: bounds.max,
       step: bounds.step,
       value: current,
       minLabel: `${bounds.min}g`,
       maxLabel: `${bounds.max}g`,
-      decreaseLabel: 'Decrease Dose',
-      increaseLabel: 'Increase Dose',
+      decreaseLabel: t('adjuster.decreaseDose'),
+      increaseLabel: t('adjuster.increaseDose'),
       atMin: current <= bounds.min,
       atMax: current >= bounds.max,
       onStep: (dir) => update(current + dir * bounds.step),
@@ -216,15 +224,15 @@ function buildSpec(
 
     return {
       primaryDisplay: formatRatio(current),
-      sliderLabel: 'Brew ratio',
+      sliderLabel: t('adjuster.ratioSliderLabel'),
       min: bounds.min,
       max: bounds.max,
       step: bounds.step,
       value: current,
       minLabel: formatRatio(bounds.min),
       maxLabel: formatRatio(bounds.max),
-      decreaseLabel: 'Decrease Ratio',
-      increaseLabel: 'Increase Ratio',
+      decreaseLabel: t('adjuster.decreaseRatio'),
+      increaseLabel: t('adjuster.increaseRatio'),
       atMin: current <= bounds.min,
       atMax: current >= bounds.max,
       onStep: (dir) => update(current + dir * bounds.step),
@@ -248,7 +256,7 @@ function buildSpec(
 
   return {
     primaryDisplay: formatTemp(currentC, tempUnit),
-    sliderLabel: 'Water temperature',
+    sliderLabel: t('adjuster.tempSliderLabel'),
     min: bounds.min,
     max: bounds.max,
     step: bounds.step,
@@ -256,8 +264,8 @@ function buildSpec(
     minLabel: formatTemp(bounds.min, tempUnit),
     maxLabel: formatTemp(bounds.max, tempUnit),
     ariaValueText: formatTemp(currentC, tempUnit),
-    decreaseLabel: 'Decrease Temp',
-    increaseLabel: 'Increase Temp',
+    decreaseLabel: t('adjuster.decreaseTemp'),
+    increaseLabel: t('adjuster.increaseTemp'),
     atMin: currentC <= bounds.min,
     atMax: currentC >= bounds.max,
     onStep: (dir) => updateTemp(currentC + dir * bounds.step),
@@ -281,14 +289,15 @@ export function ParameterAdjusterSheet({
   onClose,
 }: ParameterAdjusterSheetProps) {
   const sliderId = useId();
+  const { t } = useTranslation();
   const activeParam = param ?? 'dose_g';
-  const spec = param ? buildSpec(param, recipe, grinderId, tempUnit, onChange) : null;
+  const spec = param ? buildSpec(param, recipe, grinderId, tempUnit, onChange, t) : null;
 
   return (
     <GlassSheet
       open={open && param !== null}
-      title={PARAM_TITLES[activeParam]}
-      subtitle={param === 'grind_microns' ? 'Approximate reference' : undefined}
+      title={t(PARAM_TITLE_KEYS[activeParam])}
+      subtitle={param === 'grind_microns' ? t('adjuster.approximateRef') : undefined}
       onClose={onClose}
     >
       {spec && (

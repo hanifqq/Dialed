@@ -13,20 +13,27 @@ import { AppShell } from '../../components/layout/AppShell';
 import { GlassCard } from '../../components/ui/GlassCard';
 import { calculateFilterBrew, formatDuration } from '../../engine/filterCalculator';
 import { formatTemp, micronsToSetting } from '../../engine/grinderEngine';
+import {
+  analyzeTastedScaNotes,
+  getScaDescriptorById,
+  getScaFamilyById,
+} from '../../engine/scaFlavorWheel';
 import type { FilterRecipeConfig } from '../../engine/types';
 import { useAudioCues } from '../../hooks/useAudioCues';
 import { type TimerCue, useBrewTimer } from '../../hooks/useBrewTimer';
 import { useReducedMotion } from '../../hooks/useReducedMotion';
 import { useWakeLock } from '../../hooks/useWakeLock';
+import { useTranslation } from '../../i18n/useTranslation';
 import { useDialedStore } from '../../store/useDialedStore';
+import { ScaFlavorWheelSheet } from '../bean/ScaFlavorWheelSheet';
 
 export type FilterMethodId = 'hot-v60' | 'japanese-iced-v60';
 
 export interface FilterBrewModePageProps {
-  onOpenTroubleshoot: (methodId: FilterMethodId) => void;
+  onOpenTroubleshoot: (methodId: FilterMethodId, highlightedSymptomId?: string) => void;
 }
 
-type BrewBadgeStatus = 'Fast' | 'In Window' | 'Slow';
+type BrewBadgeStatus = 'fast' | 'in_window' | 'slow';
 
 const RING_RADIUS = 96;
 const RING_CIRCUMFERENCE = 2 * Math.PI * RING_RADIUS;
@@ -37,23 +44,26 @@ function isFilterMethodId(value: string | undefined): value is FilterMethodId {
 }
 
 function evaluateBrewStatus(recordedS: number, minS: number, maxS: number): BrewBadgeStatus {
-  if (recordedS < minS) return 'Fast';
-  if (recordedS > maxS) return 'Slow';
-  return 'In Window';
+  if (recordedS < minS) return 'fast';
+  if (recordedS > maxS) return 'slow';
+  return 'in_window';
 }
 
 export function FilterBrewModePage({ onOpenTroubleshoot }: FilterBrewModePageProps) {
   const { methodId } = useParams<{ methodId: string }>();
   const navigate = useNavigate();
   const reduced = useReducedMotion();
+  const { lang, t } = useTranslation();
 
   const validMethodId = isFilterMethodId(methodId) ? methodId : null;
   const methodState = useDialedStore((s) => (validMethodId ? s.methods[validMethodId] : null));
   const preferences = useDialedStore((s) => s.preferences);
   const recordBrewTime = useDialedStore((s) => s.recordBrewTime);
+  const updateMethodTastedNotes = useDialedStore((s) => s.updateMethodTastedNotes);
   const updatePreferences = useDialedStore((s) => s.updatePreferences);
 
   const [confirmRestart, setConfirmRestart] = useState(false);
+  const [tastingWheelOpen, setTastingWheelOpen] = useState(false);
   const [finishedSummary, setFinishedSummary] = useState<{
     recordedS: number;
     expectedMinS: number;
@@ -63,7 +73,7 @@ export function FilterBrewModePage({ onOpenTroubleshoot }: FilterBrewModePagePro
   } | null>(null);
 
   const recipe = methodState?.recipe as FilterRecipeConfig | undefined;
-  const plan = useMemo(() => (recipe ? calculateFilterBrew(recipe) : null), [recipe]);
+  const plan = useMemo(() => (recipe ? calculateFilterBrew(recipe, lang) : null), [recipe, lang]);
 
   const cues = useMemo<TimerCue[]>(() => {
     if (!plan) return [];
@@ -113,6 +123,7 @@ export function FilterBrewModePage({ onOpenTroubleshoot }: FilterBrewModePagePro
 
   useEffect(() => {
     setConfirmRestart(false);
+    setTastingWheelOpen(false);
     setFinishedSummary(null);
     resetTimer();
   }, [methodId, resetTimer]);
@@ -125,12 +136,12 @@ export function FilterBrewModePage({ onOpenTroubleshoot }: FilterBrewModePagePro
       >
         <AppShell
           brewMode
-          title="Method Not Found"
+          title={t('cheatsheet.methodNotFound')}
           headerLeft={
             <button
               type="button"
               onClick={() => navigate('/')}
-              aria-label="Close"
+              aria-label={t('common.close')}
               className="flex min-h-[44px] min-w-[44px] items-center justify-center rounded-full text-white hover:bg-[var(--accent-soft)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--accent)]"
             >
               <CloseIcon size={20} />
@@ -139,14 +150,14 @@ export function FilterBrewModePage({ onOpenTroubleshoot }: FilterBrewModePagePro
         >
           <GlassCard className="p-4">
             <p className="text-sm text-[var(--ink-secondary)]">
-              That filter brew method does not exist in Dialed.
+              {t('brewMode.filterNotFoundDesc')}
             </p>
             <button
               type="button"
               onClick={() => navigate('/')}
               className="mt-3 min-h-[44px] rounded-xl bg-[var(--accent)] px-4 text-sm font-semibold text-[#080706] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--accent)]"
             >
-              Back to Brew Home
+              {t('cheatsheet.backToHome')}
             </button>
           </GlassCard>
         </AppShell>
@@ -195,13 +206,14 @@ export function FilterBrewModePage({ onOpenTroubleshoot }: FilterBrewModePagePro
 
   const headerTitle = isTimerActive
     ? isDrawdown
-      ? 'Drawdown'
-      : `Pour ${activeStep.index + 1} of ${plan.steps.length}`
+      ? t('brewMode.drawdown')
+      : t('brewMode.pourOf', { current: activeStep.index + 1, total: plan.steps.length })
     : recipe.name;
 
   const handleStart = () => {
     audio.unlock();
     setConfirmRestart(false);
+    setTastingWheelOpen(false);
     setFinishedSummary(null);
     timer.start();
   };
@@ -217,6 +229,7 @@ export function FilterBrewModePage({ onOpenTroubleshoot }: FilterBrewModePagePro
 
   const handleConfirmRestart = () => {
     setConfirmRestart(false);
+    setTastingWheelOpen(false);
     setFinishedSummary(null);
     timer.restart();
   };
@@ -225,6 +238,7 @@ export function FilterBrewModePage({ onOpenTroubleshoot }: FilterBrewModePagePro
     const finalMs = timer.finish();
     const recordedS = Math.round(finalMs / 1000);
     setConfirmRestart(false);
+    setTastingWheelOpen(false);
     setFinishedSummary({
       recordedS,
       expectedMinS: plan.expectedDrawdownMinS,
@@ -237,6 +251,7 @@ export function FilterBrewModePage({ onOpenTroubleshoot }: FilterBrewModePagePro
 
   const handleBrewAgain = () => {
     setConfirmRestart(false);
+    setTastingWheelOpen(false);
     setFinishedSummary(null);
     timer.restart();
   };
@@ -244,9 +259,9 @@ export function FilterBrewModePage({ onOpenTroubleshoot }: FilterBrewModePagePro
   const icePlacement = recipe.ice_config?.placement;
   const prepBannerText =
     icePlacement === 'ice_first'
-      ? `Add ${plan.serverIceG}g ice to server before placing the dripper.`
+      ? t('brewMode.iceFirstTimerPrep', { grams: plan.serverIceG })
       : icePlacement === 'ice_last'
-        ? 'Rinse filter over sink or bowl. Keep server empty and cool.'
+        ? t('brewMode.iceLastTimerPrep')
         : null;
 
   const effectiveRecordedS = finishedSummary?.recordedS ?? Math.round(timer.elapsedMs / 1000);
@@ -254,7 +269,29 @@ export function FilterBrewModePage({ onOpenTroubleshoot }: FilterBrewModePagePro
   const summaryMaxS = finishedSummary?.expectedMaxS ?? plan.expectedDrawdownMaxS;
   const summaryBaseMinS = finishedSummary?.baseMinS ?? plan.baseDrawdownMinS;
   const summaryBaseMaxS = finishedSummary?.baseMaxS ?? plan.baseDrawdownMaxS;
-  const brewBadge = evaluateBrewStatus(effectiveRecordedS, summaryMinS, summaryMaxS);
+  const brewStatus = evaluateBrewStatus(effectiveRecordedS, summaryMinS, summaryMaxS);
+  const brewBadgeText =
+    brewStatus === 'fast'
+      ? t('brewMode.statusFast')
+      : brewStatus === 'slow'
+        ? t('brewMode.statusSlow')
+        : t('brewMode.statusInWindow');
+
+  const tastedNotes = methodState?.meta.last_tasted_notes ?? [];
+  const tastingDiagnosis = analyzeTastedScaNotes(
+    tastedNotes,
+    recipe,
+    methodState?.meta.bean,
+    lang,
+  );
+
+  const handleOpenTroubleshoot = () => {
+    if (tastingDiagnosis) {
+      onOpenTroubleshoot(validMethodId, tastingDiagnosis.symptomId);
+    } else {
+      onOpenTroubleshoot(validMethodId);
+    }
+  };
 
   return (
     <div
@@ -268,7 +305,7 @@ export function FilterBrewModePage({ onOpenTroubleshoot }: FilterBrewModePagePro
           <button
             type="button"
             onClick={() => navigate(`/brew/${validMethodId}`)}
-            aria-label="Close"
+            aria-label={t('common.close')}
             className="flex min-h-[44px] min-w-[44px] items-center justify-center rounded-full border border-[var(--specular-rim)] text-white transition-colors hover:bg-[var(--accent-soft)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--accent)]"
           >
             <CloseIcon size={20} />
@@ -278,7 +315,7 @@ export function FilterBrewModePage({ onOpenTroubleshoot }: FilterBrewModePagePro
           <button
             type="button"
             onClick={() => updatePreferences({ sound_enabled: !preferences.sound_enabled })}
-            aria-label={preferences.sound_enabled ? 'Mute sound cues' : 'Enable sound cues'}
+            aria-label={preferences.sound_enabled ? t('brewMode.muteSound') : t('brewMode.enableSound')}
             aria-pressed={preferences.sound_enabled}
             className="flex min-h-[44px] min-w-[44px] items-center justify-center rounded-full border border-[var(--specular-rim)] text-white transition-colors hover:bg-[var(--accent-soft)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--accent)]"
           >
@@ -292,19 +329,21 @@ export function FilterBrewModePage({ onOpenTroubleshoot }: FilterBrewModePagePro
               <GlassCard className="p-4">
                 <div className="grid grid-cols-2 gap-3.5">
                   <div>
-                    <div className="text-xs text-[var(--ink-secondary)]">Dose</div>
+                    <div className="text-xs text-[var(--ink-secondary)]">{t('cheatsheet.dose')}</div>
                     <div className="tabular-nums mt-0.5 text-2xl font-semibold text-white">
                       {recipe.dose_g}g
                     </div>
                   </div>
                   <div>
-                    <div className="text-xs text-[var(--ink-secondary)]">Hot Water</div>
+                    <div className="text-xs text-[var(--ink-secondary)]">{t('brewMode.hotWater')}</div>
                     <div className="tabular-nums mt-0.5 text-2xl font-semibold text-white">
                       {plan.hotWaterG}g
                     </div>
                   </div>
                   <div>
-                    <div className="text-xs text-[var(--ink-secondary)]">Grinder Setting</div>
+                    <div className="text-xs text-[var(--ink-secondary)]">
+                      {t('brewMode.grinderSetting')}
+                    </div>
                     <div className="tabular-nums mt-0.5 text-lg font-semibold text-white">
                       {grinderSetting.shortLabel}
                     </div>
@@ -313,19 +352,22 @@ export function FilterBrewModePage({ onOpenTroubleshoot }: FilterBrewModePagePro
                       {grinderSetting.atLimit !== null && (
                         <span className="inline-flex items-center gap-0.5 font-medium text-white">
                           <WarningIcon size={12} />
-                          At grinder limit
+                          {t('cheatsheet.atGrinderLimit')}
                         </span>
                       )}
                     </div>
                   </div>
                   <div>
-                    <div className="text-xs text-[var(--ink-secondary)]">Water Temp</div>
+                    <div className="text-xs text-[var(--ink-secondary)]">{t('brewMode.waterTemp')}</div>
                     <div className="tabular-nums mt-0.5 text-lg font-semibold text-white">
                       {formatTemp(recipe.water_temp_c, preferences.temp_unit)}
                     </div>
                     <div className="tabular-nums text-xs text-[var(--ink-secondary)]">
-                      {plan.steps.length} pours · {formatDuration(plan.expectedDrawdownMinS)}–
-                      {formatDuration(plan.expectedDrawdownMaxS)}
+                      {t('brewMode.poursAndWindow', {
+                        count: plan.steps.length,
+                        min: formatDuration(plan.expectedDrawdownMinS),
+                        max: formatDuration(plan.expectedDrawdownMaxS),
+                      })}
                     </div>
                   </div>
                 </div>
@@ -339,7 +381,9 @@ export function FilterBrewModePage({ onOpenTroubleshoot }: FilterBrewModePagePro
                   <WarningIcon size={18} className="mt-0.5 shrink-0 text-[var(--accent)]" />
                   <div className="min-w-0">
                     <div className="text-xs font-semibold text-white">
-                      {icePlacement === 'ice_first' ? 'Ice First Prep' : 'Ice Last Prep'}
+                      {icePlacement === 'ice_first'
+                        ? t('brewMode.iceFirstPrepTitle')
+                        : t('brewMode.iceLastPrepTitle')}
                     </div>
                     <p className="mt-0.5 text-sm font-medium text-white">{prepBannerText}</p>
                   </div>
@@ -348,7 +392,7 @@ export function FilterBrewModePage({ onOpenTroubleshoot }: FilterBrewModePagePro
 
               <GlassCard className="p-3.5">
                 <div className="flex items-center justify-between text-xs text-[var(--ink-secondary)]">
-                  <span>First pour</span>
+                  <span>{t('brewMode.firstPour')}</span>
                   <span className="tabular-nums">
                     +{plan.steps[0].deltaG}g · {formatDuration(plan.steps[0].startS)}–
                     {formatDuration(plan.steps[0].endS)}
@@ -365,7 +409,7 @@ export function FilterBrewModePage({ onOpenTroubleshoot }: FilterBrewModePagePro
               transition={{ type: 'spring', stiffness: 400, damping: 30 }}
               className="min-h-[56px] w-full rounded-2xl bg-[var(--accent)] px-5 text-base font-semibold text-[#080706] shadow-sm focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--accent)]"
             >
-              Start Brew
+              {t('brewMode.start')}
             </motion.button>
           </div>
         )}
@@ -434,16 +478,17 @@ export function FilterBrewModePage({ onOpenTroubleshoot }: FilterBrewModePagePro
                 <div className="relative z-10 flex flex-col items-center px-6 text-center">
                   <div className="tabular-nums text-xs font-medium text-[var(--ink-secondary)]">
                     {isDrawdown
-                      ? `Target ${formatDuration(plan.expectedDrawdownMinS)}–${formatDuration(
-                          plan.expectedDrawdownMaxS,
-                        )}`
+                      ? t('brewMode.drawdownTarget', {
+                          min: formatDuration(plan.expectedDrawdownMinS),
+                          max: formatDuration(plan.expectedDrawdownMaxS),
+                        })
                       : `${formatDuration(activeStep.startS)}–${formatDuration(activeStep.endS)}`}
                   </div>
                   <div className="tabular-nums mt-1 text-5xl font-semibold tracking-tight text-white">
                     {formatDuration(Math.floor(timer.elapsedMs / 1000))}
                   </div>
                   <div className="tabular-nums mt-2 text-2xl font-bold text-[var(--accent)]">
-                    {isDrawdown ? 'Drawdown' : `+${activeStep.deltaG}g`}
+                    {isDrawdown ? t('brewMode.drawdown') : `+${activeStep.deltaG}g`}
                   </div>
                   <div className="tabular-nums mt-0.5 text-sm font-medium text-white">
                     Total: {isDrawdown ? plan.hotWaterG : activeStep.cumulativeG}g
@@ -462,7 +507,7 @@ export function FilterBrewModePage({ onOpenTroubleshoot }: FilterBrewModePagePro
                   <div className="min-w-0 flex-1">
                     <div className="flex items-baseline justify-between gap-2">
                       <span className="text-sm font-semibold text-white">
-                        {isDrawdown ? 'Drawdown' : activeStep.label}
+                        {isDrawdown ? t('brewMode.drawdown') : activeStep.label}
                       </span>
                       <span
                         className={`tabular-nums text-xs font-medium ${
@@ -470,16 +515,14 @@ export function FilterBrewModePage({ onOpenTroubleshoot }: FilterBrewModePagePro
                         }`}
                       >
                         {isDrawdown
-                          ? 'Finish when bed drains'
+                          ? t('brewMode.finishWhenDrains')
                           : nextStep
-                            ? `Next pour in ${secondsUntilBoundary}s`
-                            : `Drawdown in ${secondsUntilBoundary}s`}
+                            ? t('brewMode.nextPourIn', { seconds: secondsUntilBoundary })
+                            : t('brewMode.drawdownIn', { seconds: secondsUntilBoundary })}
                       </span>
                     </div>
                     <p className="mt-1 text-xs text-[var(--ink-secondary)]">
-                      {isDrawdown
-                        ? 'Allow coffee bed to drain flat, then tap Finish Brew.'
-                        : activeStep.note}
+                      {isDrawdown ? t('brewMode.drainFlatHint') : activeStep.note}
                     </p>
                   </div>
                 </div>
@@ -490,7 +533,11 @@ export function FilterBrewModePage({ onOpenTroubleshoot }: FilterBrewModePagePro
                     data-motion-tier="2"
                     className="motion-tier-2 mt-2.5 rounded-xl border border-[var(--accent)] bg-[var(--accent-soft)] px-2.5 py-1.5 text-xs font-semibold text-white"
                   >
-                    Prepare {nextStep.label}: +{nextStep.deltaG}g in {secondsUntilBoundary}s
+                    {t('brewMode.prepareNextPour', {
+                      label: nextStep.label,
+                      grams: nextStep.deltaG,
+                      seconds: secondsUntilBoundary,
+                    })}
                   </div>
                 )}
 
@@ -514,21 +561,23 @@ export function FilterBrewModePage({ onOpenTroubleshoot }: FilterBrewModePagePro
                   data-motion-tier="2"
                   className="motion-tier-2 flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-[var(--accent)] bg-[var(--accent-soft)] px-3.5 py-2.5"
                 >
-                  <span className="text-sm font-medium text-white">Restart brew?</span>
+                  <span className="text-sm font-medium text-white">
+                    {t('brewMode.restartBrewPrompt')}
+                  </span>
                   <div className="flex items-center gap-2">
                     <button
                       type="button"
                       onClick={handleConfirmRestart}
                       className="min-h-[44px] rounded-xl bg-[var(--accent)] px-3.5 text-xs font-semibold text-[#080706] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--accent)]"
                     >
-                      Confirm Restart
+                      {t('brewMode.confirmRestart')}
                     </button>
                     <button
                       type="button"
                       onClick={() => setConfirmRestart(false)}
                       className="min-h-[44px] rounded-xl border border-[var(--specular-rim)] px-3.5 text-xs font-medium text-white focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--accent)]"
                     >
-                      Cancel
+                      {t('common.cancel')}
                     </button>
                   </div>
                 </div>
@@ -540,14 +589,14 @@ export function FilterBrewModePage({ onOpenTroubleshoot }: FilterBrewModePagePro
                   onClick={timer.status === 'running' ? timer.pause : timer.resume}
                   className="min-h-[48px] rounded-2xl border border-[var(--specular-rim)] bg-[var(--glass-sheet-fill)] px-4 text-sm font-semibold text-white transition-colors hover:bg-[var(--accent-soft)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--accent)]"
                 >
-                  {timer.status === 'running' ? 'Pause' : 'Resume'}
+                  {timer.status === 'running' ? t('brewMode.pause') : t('brewMode.resume')}
                 </button>
                 <button
                   type="button"
                   onClick={handleRestartClick}
                   className="min-h-[48px] rounded-2xl border border-[var(--specular-rim)] bg-[var(--glass-sheet-fill)] px-4 text-sm font-semibold text-white transition-colors hover:bg-[var(--accent-soft)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--accent)]"
                 >
-                  Restart
+                  {t('brewMode.restart')}
                 </button>
               </div>
 
@@ -562,7 +611,7 @@ export function FilterBrewModePage({ onOpenTroubleshoot }: FilterBrewModePagePro
                     : 'border border-[var(--accent)] bg-[var(--accent-soft)] text-white'
                 }`}
               >
-                Finish Brew
+                {t('brewMode.finish')}
               </motion.button>
             </div>
           </div>
@@ -575,36 +624,40 @@ export function FilterBrewModePage({ onOpenTroubleshoot }: FilterBrewModePagePro
                 <div data-motion-tier="2" className="motion-tier-2">
                   <div className="flex items-start justify-between gap-3">
                     <div>
-                      <div className="text-xs text-[var(--ink-secondary)]">Recorded Brew Time</div>
+                      <div className="text-xs text-[var(--ink-secondary)]">
+                        {t('brewMode.recordedBrewTime')}
+                      </div>
                       <div className="tabular-nums mt-1 text-4xl font-semibold text-white">
                         {formatDuration(effectiveRecordedS)}
                       </div>
                     </div>
                     <span
                       className={`inline-flex min-h-[32px] items-center gap-1.5 rounded-full border px-3 text-xs font-semibold ${
-                        brewBadge === 'In Window'
+                        brewStatus === 'in_window'
                           ? 'border-[var(--accent)] bg-[var(--accent-soft)] text-white'
                           : 'border-[var(--specular-rim)] bg-white/10 text-white'
                       }`}
                     >
-                      {brewBadge === 'In Window' ? (
+                      {brewStatus === 'in_window' ? (
                         <CheckIcon size={14} className="text-[var(--accent)]" />
                       ) : (
                         <WarningIcon size={14} className="text-[var(--accent)]" />
                       )}
-                      <span>{brewBadge}</span>
+                      <span>{brewBadgeText}</span>
                     </span>
                   </div>
 
                   <div className="mt-4 space-y-1.5 border-t border-[var(--specular-rim)] pt-3">
                     <div className="flex items-center justify-between text-sm">
-                      <span className="text-[var(--ink-secondary)]">Expected drawdown</span>
+                      <span className="text-[var(--ink-secondary)]">
+                        {t('brewMode.expectedDrawdown')}
+                      </span>
                       <span className="tabular-nums font-semibold text-white">
                         {formatDuration(summaryMinS)}–{formatDuration(summaryMaxS)}
                       </span>
                     </div>
                     <div className="flex items-center justify-between text-xs text-[var(--ink-secondary)]">
-                      <span>Template baseline</span>
+                      <span>{t('brewMode.templateBaseline')}</span>
                       <span className="tabular-nums">
                         {formatDuration(summaryBaseMinS)}–{formatDuration(summaryBaseMaxS)}
                       </span>
@@ -624,35 +677,110 @@ export function FilterBrewModePage({ onOpenTroubleshoot }: FilterBrewModePagePro
                     />
                     <div className="min-w-0">
                       <div className="text-sm font-semibold text-white">
-                        Flash Chill (+{plan.serverIceG}g ice &amp; 20s swirl)
+                        {t('brewMode.flashChillTitle', { grams: plan.serverIceG })}
                       </div>
                       <p className="mt-0.5 text-xs text-[var(--ink-secondary)]">
-                        Add {plan.serverIceG}g server ice and swirl 20s to lock aromatics.
+                        {t('brewMode.flashChillBody', { grams: plan.serverIceG })}
                         {plan.servingIceG > 0
-                          ? ` Pour over +${plan.servingIceG}g glass ice to serve.`
+                          ? ` ${t('brewMode.flashChillGlass', { grams: plan.servingIceG })}`
                           : ''}
                       </p>
                     </div>
                   </div>
                 </GlassCard>
               )}
+
+              <GlassCard className="p-3.5">
+                <div className="flex items-center justify-between gap-2">
+                  <div className="min-w-0">
+                    <h2 className="text-sm font-semibold text-white">
+                      {t('brewMode.whatDidYouTaste')}
+                    </h2>
+                    {tastedNotes.length === 0 && (
+                      <p className="mt-0.5 text-xs text-[var(--ink-secondary)]">
+                        {t('brewMode.tastingPromptHint')}
+                      </p>
+                    )}
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => setTastingWheelOpen(true)}
+                    className="min-h-[44px] shrink-0 rounded-xl border border-[var(--accent)] bg-[var(--accent-soft)] px-3 text-xs font-semibold text-white transition-colors hover:bg-[var(--accent)] hover:text-[#080706] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--accent)]"
+                  >
+                    {tastedNotes.length > 0
+                      ? t('brewMode.editScaNotes')
+                      : t('brewMode.tagScaNotes')}
+                  </button>
+                </div>
+
+                {tastedNotes.length > 0 && (
+                  <div className="mt-2.5 flex flex-wrap gap-2">
+                    {tastedNotes.map((id) => {
+                      const desc = getScaDescriptorById(id);
+                      if (!desc) return null;
+                      const family = getScaFamilyById(desc.familyId);
+                      const label = lang === 'id' ? desc.labelId : desc.label;
+                      return (
+                        <button
+                          key={id}
+                          type="button"
+                          aria-label={t('sca.removeNote', { note: label })}
+                          onClick={() =>
+                            updateMethodTastedNotes(
+                              validMethodId,
+                              tastedNotes.filter((item) => item !== id),
+                            )
+                          }
+                          className="inline-flex min-h-[44px] items-center gap-1.5 rounded-xl border border-[var(--specular-rim)] bg-[var(--glass-sheet-fill)] px-3 text-xs font-medium text-white transition-colors hover:bg-[var(--accent-soft)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--accent)]"
+                        >
+                          <span
+                            aria-hidden="true"
+                            className="h-2 w-2 shrink-0 rounded-full"
+                            style={{ backgroundColor: family?.color ?? 'var(--accent)' }}
+                          />
+                          <span>{label}</span>
+                          <CloseIcon size={13} className="text-[var(--ink-secondary)]" />
+                        </button>
+                      );
+                    })}
+                  </div>
+                )}
+
+                {tastingDiagnosis && (
+                  <div
+                    role="status"
+                    className="mt-3 flex flex-wrap items-center justify-between gap-2.5 rounded-xl border border-[var(--accent)] bg-[var(--accent-soft)] p-3"
+                  >
+                    <p className="min-w-0 flex-1 text-xs font-medium text-white">
+                      {tastingDiagnosis.summary}
+                    </p>
+                    <button
+                      type="button"
+                      onClick={() => onOpenTroubleshoot(validMethodId, tastingDiagnosis.symptomId)}
+                      className="min-h-[44px] shrink-0 rounded-xl bg-[var(--accent)] px-3.5 text-xs font-semibold text-[#080706] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--accent)]"
+                    >
+                      {t('brewMode.diagnosisFixCta')}
+                    </button>
+                  </div>
+                )}
+              </GlassCard>
             </div>
 
             <div className="space-y-2.5">
               <div className="grid grid-cols-2 gap-2.5">
                 <button
                   type="button"
-                  onClick={() => onOpenTroubleshoot(validMethodId)}
+                  onClick={handleOpenTroubleshoot}
                   className="min-h-[48px] rounded-2xl border border-[var(--specular-rim)] bg-[var(--glass-sheet-fill)] px-4 text-sm font-semibold text-white transition-colors hover:bg-[var(--accent-soft)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--accent)]"
                 >
-                  Troubleshoot
+                  {t('nav.troubleshoot')}
                 </button>
                 <button
                   type="button"
                   onClick={handleBrewAgain}
                   className="min-h-[48px] rounded-2xl border border-[var(--specular-rim)] bg-[var(--glass-sheet-fill)] px-4 text-sm font-semibold text-white transition-colors hover:bg-[var(--accent-soft)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--accent)]"
                 >
-                  Brew Again
+                  {t('brewMode.brewAgain')}
                 </button>
               </div>
               <button
@@ -660,12 +788,20 @@ export function FilterBrewModePage({ onOpenTroubleshoot }: FilterBrewModePagePro
                 onClick={() => navigate(`/brew/${validMethodId}`)}
                 className="min-h-[52px] w-full rounded-2xl bg-[var(--accent)] px-4 text-base font-semibold text-[#080706] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--accent)]"
               >
-                Done
+                {t('common.done')}
               </button>
             </div>
           </div>
         )}
       </AppShell>
+
+      <ScaFlavorWheelSheet
+        open={tastingWheelOpen}
+        mode="tasting"
+        selectedIds={tastedNotes}
+        onSave={(ids) => updateMethodTastedNotes(validMethodId, ids)}
+        onClose={() => setTastingWheelOpen(false)}
+      />
     </div>
   );
 }

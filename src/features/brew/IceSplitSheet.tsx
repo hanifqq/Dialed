@@ -3,6 +3,7 @@ import { GlassSheet } from '../../components/ui/GlassSheet';
 import { PARAMETER_BOUNDS } from '../../engine/defaults';
 import { calculateFilterBrew } from '../../engine/filterCalculator';
 import type { FilterRecipeConfig } from '../../engine/types';
+import { useTranslation } from '../../i18n/useTranslation';
 
 export interface IceSplitSheetProps {
   open: boolean;
@@ -18,11 +19,12 @@ function clamp(value: number, min: number, max: number): number {
 export function IceSplitSheet({ open, recipe, onChange, onClose }: IceSplitSheetProps) {
   const hotPctSliderId = useId();
   const servingIceSliderId = useId();
+  const { lang, t } = useTranslation();
   const iceConfig = recipe.ice_config;
 
   if (!iceConfig) return null;
 
-  const plan = calculateFilterBrew(recipe);
+  const plan = calculateFilterBrew(recipe, lang);
   const hotBounds = PARAMETER_BOUNDS.filter.hot_water_pct;
   const servingBounds = PARAMETER_BOUNDS.filter.serving_ice_g;
 
@@ -53,19 +55,23 @@ export function IceSplitSheet({ open, recipe, onChange, onClose }: IceSplitSheet
   return (
     <GlassSheet
       open={open}
-      title="Hot / Ice Split"
-      subtitle="Balance hot extraction water and carafe ice"
+      title={t('iceSplit.sheetTitle')}
+      subtitle={t('iceSplit.sheetSubtitle')}
       onClose={onClose}
     >
       <div className="space-y-5">
         <div className="space-y-3 rounded-2xl border border-[var(--specular-rim)] bg-[var(--accent-soft)] p-3.5">
           <div className="flex items-baseline justify-between gap-2">
             <span className="text-xs font-medium text-[var(--ink-secondary)]">
-              Carafe Brew Split
+              {t('iceSplit.carafeSplit')}
             </span>
             <span className="tabular-nums text-base font-semibold">
-              {iceConfig.hot_water_pct}% Hot ({plan.hotWaterG}g) / {iceConfig.server_ice_pct}% Ice (
-              {plan.serverIceG}g)
+              {t('iceSplit.splitSummary', {
+                hotPct: iceConfig.hot_water_pct,
+                hotG: plan.hotWaterG,
+                icePct: iceConfig.server_ice_pct,
+                iceG: plan.serverIceG,
+              })}
             </span>
           </div>
 
@@ -74,7 +80,7 @@ export function IceSplitSheet({ open, recipe, onChange, onClose }: IceSplitSheet
               type="button"
               onClick={() => updateHotPct(iceConfig.hot_water_pct - hotBounds.step)}
               disabled={iceConfig.hot_water_pct <= hotBounds.min}
-              aria-label="Decrease Hot Water %"
+              aria-label={t('iceSplit.decreaseHotPct')}
               className="flex h-12 min-h-[48px] w-12 min-w-[48px] shrink-0 items-center justify-center rounded-2xl border border-[var(--specular-rim)] bg-[var(--glass-sheet-fill)] text-xl font-semibold transition-colors disabled:opacity-40 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--accent)]"
             >
               <span aria-hidden="true">−</span>
@@ -82,7 +88,7 @@ export function IceSplitSheet({ open, recipe, onChange, onClose }: IceSplitSheet
 
             <div className="flex-1">
               <label htmlFor={hotPctSliderId} className="sr-only">
-                Hot water percentage
+                {t('iceSplit.hotPctSlider')}
               </label>
               <input
                 id={hotPctSliderId}
@@ -95,8 +101,8 @@ export function IceSplitSheet({ open, recipe, onChange, onClose }: IceSplitSheet
                 className="h-11 w-full accent-[var(--accent)]"
               />
               <div className="tabular-nums flex justify-between text-[11px] text-[var(--ink-secondary)]">
-                <span>{hotBounds.min}% Hot</span>
-                <span>{hotBounds.max}% Hot</span>
+                <span>{t('iceSplit.hotBound', { pct: hotBounds.min })}</span>
+                <span>{t('iceSplit.hotBound', { pct: hotBounds.max })}</span>
               </div>
             </div>
 
@@ -104,7 +110,7 @@ export function IceSplitSheet({ open, recipe, onChange, onClose }: IceSplitSheet
               type="button"
               onClick={() => updateHotPct(iceConfig.hot_water_pct + hotBounds.step)}
               disabled={iceConfig.hot_water_pct >= hotBounds.max}
-              aria-label="Increase Hot Water %"
+              aria-label={t('iceSplit.increaseHotPct')}
               className="flex h-12 min-h-[48px] w-12 min-w-[48px] shrink-0 items-center justify-center rounded-2xl border border-[var(--specular-rim)] bg-[var(--glass-sheet-fill)] text-xl font-semibold transition-colors disabled:opacity-40 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--accent)]"
             >
               <span aria-hidden="true">+</span>
@@ -133,10 +139,10 @@ export function IceSplitSheet({ open, recipe, onChange, onClose }: IceSplitSheet
           <div className="flex items-baseline justify-between gap-2">
             <div>
               <div className="text-xs font-medium text-[var(--ink-primary)]">
-                Serving Glass Ice
+                {t('iceSplit.servingGlassIce')}
               </div>
               <div className="text-[11px] text-[var(--ink-secondary)]">
-                Glass only, outside brew ratio math
+                {t('iceSplit.servingGlassDesc')}
               </div>
             </div>
             <span className="tabular-nums text-base font-semibold">
@@ -149,7 +155,7 @@ export function IceSplitSheet({ open, recipe, onChange, onClose }: IceSplitSheet
               type="button"
               onClick={() => updateServingIce(iceConfig.serving_ice_g - servingBounds.step)}
               disabled={iceConfig.serving_ice_g <= servingBounds.min}
-              aria-label="Decrease Serving Glass Ice"
+              aria-label={t('iceSplit.decreaseServingIce')}
               className="flex h-12 min-h-[48px] w-12 min-w-[48px] shrink-0 items-center justify-center rounded-2xl border border-[var(--specular-rim)] bg-[var(--accent-soft)] text-xl font-semibold transition-colors disabled:opacity-40 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--accent)]"
             >
               <span aria-hidden="true">−</span>
@@ -157,7 +163,7 @@ export function IceSplitSheet({ open, recipe, onChange, onClose }: IceSplitSheet
 
             <div className="flex-1">
               <label htmlFor={servingIceSliderId} className="sr-only">
-                Serving glass ice in grams
+                {t('iceSplit.servingIceSlider')}
               </label>
               <input
                 id={servingIceSliderId}
@@ -179,7 +185,7 @@ export function IceSplitSheet({ open, recipe, onChange, onClose }: IceSplitSheet
               type="button"
               onClick={() => updateServingIce(iceConfig.serving_ice_g + servingBounds.step)}
               disabled={iceConfig.serving_ice_g >= servingBounds.max}
-              aria-label="Increase Serving Glass Ice"
+              aria-label={t('iceSplit.increaseServingIce')}
               className="flex h-12 min-h-[48px] w-12 min-w-[48px] shrink-0 items-center justify-center rounded-2xl border border-[var(--specular-rim)] bg-[var(--accent-soft)] text-xl font-semibold transition-colors disabled:opacity-40 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--accent)]"
             >
               <span aria-hidden="true">+</span>

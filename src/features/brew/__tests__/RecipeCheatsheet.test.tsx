@@ -1,8 +1,9 @@
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
-import { cleanup, fireEvent, render, screen, within } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { MemoryRouter, Route, Routes } from 'react-router-dom';
 import { BrewHomePage } from '../BrewHomePage';
 import { RecipeCheatsheetPage } from '../RecipeCheatsheetPage';
+import { getTodayLocalIso } from '../../../engine/beanEngine';
 import { getMethodTroubleshootSymptoms } from '../../../engine/troubleshootEngine';
 import { useDialedStore } from '../../../store/useDialedStore';
 import type { BrewMethodId } from '../../../engine/types';
@@ -28,7 +29,7 @@ function renderBrewRoutes(
   initialRoute = '/',
   handlers?: {
     onOpenSettings?: () => void;
-    onOpenTroubleshoot?: (methodId: BrewMethodId) => void;
+    onOpenTroubleshoot?: (methodId: BrewMethodId, highlightedSymptomId?: string) => void;
   },
 ) {
   const onOpenSettings = handlers?.onOpenSettings ?? vi.fn();
@@ -75,10 +76,17 @@ function installMockStorage() {
   });
 }
 
-describe('BrewHomePage & RecipeCheatsheetPage (Task 8)', () => {
+function isoDaysAgo(daysAgo: number): string {
+  const now = new Date();
+  const target = new Date(now.getFullYear(), now.getMonth(), now.getDate() - daysAgo);
+  return getTodayLocalIso(target);
+}
+
+describe('BrewHomePage & RecipeCheatsheetPage (Task 6 & Task 8)', () => {
   beforeEach(() => {
     installMockStorage();
     useDialedStore.getState().hydrateFromStorage();
+    useDialedStore.getState().updatePreferences({ language: 'en' });
     mockMatchMedia(false);
   });
 
@@ -218,7 +226,7 @@ describe('BrewHomePage & RecipeCheatsheetPage (Task 8)', () => {
     expect(screen.getByText('22g')).toBeInTheDocument();
     expect(screen.getByText(/Too sour/i)).toBeInTheDocument();
 
-    fireEvent.click(screen.getByRole('button', { name: /Reset/i }));
+    fireEvent.click(screen.getByRole('button', { name: /^Reset$/i }));
     fireEvent.click(screen.getByRole('button', { name: /Confirm/i }));
 
     expect(screen.getByText('17g')).toBeInTheDocument();
@@ -299,5 +307,148 @@ describe('BrewHomePage & RecipeCheatsheetPage (Task 8)', () => {
     renderBrewRoutes('/');
     const espressoCard = screen.getByRole('button', { name: /Espresso/i });
     expect(espressoCard).toHaveTextContent(/Custom\s*·\s*Normale/i);
+  });
+
+  test('BrewHomePage shows Day N · Peak badge when meta.bean.roast_date is set', () => {
+    useDialedStore.getState().updateMethodBean('hot-v60', {
+      name: 'Ethiopia Guji',
+      roast_date: isoDaysAgo(8),
+      roast_level: 'light',
+      bag_notes: [],
+    });
+
+    renderBrewRoutes('/');
+    const hotCard = screen.getByRole('button', { name: /Hot V60/i });
+    expect(hotCard).toHaveTextContent('Day 8 · Peak');
+  });
+
+  test('Cheatsheet renders Preset + Bean pills, loads Kasuya 4:6 with 5 pulses, and tapping 4p detaches preset', async () => {
+    useDialedStore.getState().updateMethodBean('hot-v60', {
+      name: 'Guji',
+      roast_date: isoDaysAgo(8),
+      roast_level: 'light',
+      bag_notes: [],
+    });
+
+    renderBrewRoutes('/brew/hot-v60');
+
+    const presetPill = screen.getByRole('button', { name: /^Preset$/i });
+    const beanPill = screen.getByRole('button', { name: /Guji · D8/i });
+    expect(presetPill).toBeInTheDocument();
+    expect(beanPill).toBeInTheDocument();
+
+    fireEvent.click(presetPill);
+    const presetsDialog = screen.getByRole('dialog', { name: 'Brew Presets' });
+    fireEvent.click(within(presetsDialog).getByRole('button', { name: /Tetsu Kasuya 4:6/i }));
+
+    await waitFor(() => {
+      expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+    });
+    expect(screen.getByRole('button', { name: /Tetsu Kasuya 4:6/i })).toBeInTheDocument();
+    expect(screen.getByText('5 pours')).toBeInTheDocument();
+    expect(screen.getAllByText('+60g')).toHaveLength(5);
+
+    const recipeAfterPreset = useDialedStore.getState().methods['hot-v60'].recipe;
+    expect(recipeAfterPreset.preset_id).toBe('kasuya-4-6');
+    if (recipeAfterPreset.category === 'filter') {
+      expect(recipeAfterPreset.custom_pour_schedule).toHaveLength(5);
+    }
+
+    fireEvent.click(screen.getByRole('tab', { name: '4p' }));
+
+    const recipeAfter4p = useDialedStore.getState().methods['hot-v60'].recipe;
+    expect(recipeAfter4p.preset_id).toBeNull();
+    if (recipeAfter4p.category === 'filter') {
+      expect(recipeAfter4p.pour_count).toBe(4);
+      expect(recipeAfter4p.custom_pour_schedule).toBeUndefined();
+      expect(recipeAfter4p.base_drawdown_min_s).toBeUndefined();
+      expect(recipeAfter4p.base_drawdown_max_s).toBeUndefined();
+    }
+    expect(screen.getByRole('button', { name: /^Preset$/i })).toBeInTheDocument();
+  });
+
+  test('non-default bloom_duration_s shows resettable Bloom chip and clears bloom_duration_s on click', () => {
+    const hotRecipe = useDialedStore.getState().methods['hot-v60'].recipe;
+    if (hotRecipe.category === 'filter') {
+      useDialedStore
+        .getState()
+        .updateMethodRecipe('hot-v60', { ...hotRecipe, bloom_duration_s: 60 });
+    }
+
+    renderBrewRoutes('/brew/hot-v60');
+
+    const bloomChip = screen.getByRole('button', { name: /Reset bloom duration/i });
+    expect(bloomChip).toHaveTextContent('Bloom 60s');
+
+    fireEvent.click(bloomChip);
+    const updated = useDialedStore.getState().methods['hot-v60'].recipe;
+    if (updated.category === 'filter') {
+      expect(updated.bloom_duration_s).toBeUndefined();
+    }
+    expect(screen.queryByRole('button', { name: /Reset bloom duration/i })).not.toBeInTheDocument();
+  });
+
+  test('Bean pill opens BeanSheet and switches synchronously to ScaFlavorWheelSheet mode="bag" without overlapping dialogs', () => {
+    renderBrewRoutes('/brew/hot-v60');
+
+    fireEvent.click(screen.getByRole('button', { name: /Add Bean/i }));
+    expect(screen.getAllByRole('dialog')).toHaveLength(1);
+    expect(screen.getByRole('dialog', { name: 'Bean Profile' })).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Edit notes' }));
+
+    // Only one dialog is ever mounted at a time (zero overlapping blur(24px) sheets).
+    expect(screen.getAllByRole('dialog')).toHaveLength(1);
+    const wheelDialog = screen.getByRole('dialog', { name: 'Bag Target Notes (SCA)' });
+    fireEvent.click(within(wheelDialog).getByRole('button', { name: 'Blueberry' }));
+    fireEvent.click(within(wheelDialog).getByRole('button', { name: 'Done' }));
+
+    expect(useDialedStore.getState().methods['hot-v60'].meta.bean?.bag_notes).toEqual([
+      'blueberry',
+    ]);
+    expect(screen.getAllByRole('dialog')).toHaveLength(1);
+    expect(screen.getByRole('dialog', { name: 'Bean Profile' })).toBeInTheDocument();
+  });
+
+  test('Troubleshoot button on RecipeCheatsheetPage forwards derived highlightedSymptomId from persisted last_tasted_notes', () => {
+    useDialedStore.getState().updateMethodTastedNotes('hot-v60', ['acetic-acid']);
+    const onOpenTroubleshoot = vi.fn();
+
+    renderBrewRoutes('/brew/hot-v60', { onOpenTroubleshoot });
+    fireEvent.click(screen.getByRole('button', { name: /Troubleshoot/i }));
+
+    expect(onOpenTroubleshoot).toHaveBeenCalledWith('hot-v60', 'hot-v60-too-sour');
+  });
+
+  test('renders Indonesian strings across BrewHomePage, RecipeCheatsheetPage, ParameterAdjusterSheet, and IceSplitSheet when language is id', () => {
+    useDialedStore.getState().updatePreferences({ language: 'id' });
+    useDialedStore.getState().updateMethodBean('hot-v60', {
+      name: 'Gayo',
+      roast_date: isoDaysAgo(8),
+      roast_level: 'medium',
+      bag_notes: [],
+    });
+
+    const { unmount } = renderBrewRoutes('/');
+    expect(screen.getByRole('button', { name: /Hot V60/i })).toHaveTextContent('Hari 8 · Puncak');
+    expect(screen.getByRole('button', { name: /Buka pengaturan/i })).toBeInTheDocument();
+    unmount();
+
+    act(() => {
+      useDialedStore.getState().updatePreferences({ language: 'id' });
+    });
+
+    const { unmount: unmountIced } = renderBrewRoutes('/brew/japanese-iced-v60');
+    expect(screen.getByRole('button', { name: /Pilih Preset/i })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /Tambah Biji/i })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /Mulai Seduh/i })).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole('button', { name: /Dosis/i }));
+    expect(screen.getByRole('dialog', { name: 'Atur Dosis' })).toBeInTheDocument();
+    fireEvent.click(within(screen.getByRole('dialog', { name: 'Atur Dosis' })).getByRole('button', { name: 'Close' }));
+
+    fireEvent.click(screen.getByRole('button', { name: /Ice Split/i }));
+    expect(screen.getByRole('dialog', { name: 'Porsi Panas / Es' })).toBeInTheDocument();
+    unmountIced();
   });
 });
