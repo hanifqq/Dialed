@@ -1,6 +1,7 @@
 import { useEffect } from 'react';
 import { AnimatePresence, motion } from 'motion/react';
 import { useReducedMotion } from '../../hooks/useReducedMotion';
+import { useTranslation } from '../../i18n/useTranslation';
 import { CloseIcon } from '../icons/CoffeeIcons';
 
 export interface UndoToastItem {
@@ -16,6 +17,7 @@ export interface UndoToastProps {
 
 export function UndoToast({ toast, onUndo, onDismiss }: UndoToastProps) {
   const reduced = useReducedMotion();
+  const { t } = useTranslation();
 
   useEffect(() => {
     if (!toast) return;
@@ -45,12 +47,12 @@ export function UndoToast({ toast, onUndo, onDismiss }: UndoToastProps) {
                 onClick={onUndo}
                 className="min-h-[44px] rounded-xl px-3 text-sm font-semibold text-[var(--accent)] transition-colors hover:bg-[var(--accent-soft)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--accent)]"
               >
-                Undo
+                {t('common.undo')}
               </button>
               <button
                 type="button"
                 onClick={onDismiss}
-                aria-label="Dismiss"
+                aria-label={t('common.dismiss')}
                 className="flex min-h-[44px] min-w-[44px] items-center justify-center rounded-xl text-[var(--ink-secondary)] transition-colors hover:bg-[var(--accent-soft)] hover:text-[var(--ink-primary)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--accent)]"
               >
                 <CloseIcon size={18} />

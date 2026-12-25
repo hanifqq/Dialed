@@ -202,7 +202,7 @@ describe('Dialed AppFlows integration (Task 10)', () => {
     expect(useDialedStore.getState().drinks['cafe-latte'].recipe.ratio_override).toBeUndefined();
   });
 
-  test('Cortado hides 12 oz, 16 oz, and 4 shots; Americano exposes direct 1:4.0–1:5.0 water ratio chip', () => {
+  test('Cortado hides Iced mode and Ice/Syrup tiles; Americano adjusts ratio via DrinkAdjusterSheet and resets cleanly', () => {
     window.location.hash = '#/mix/cortado';
     const cortadoRender = render(<App />);
 
@@ -210,31 +210,41 @@ describe('Dialed AppFlows integration (Task 10)', () => {
     expect(screen.queryByRole('tab', { name: 'Hot' })).not.toBeInTheDocument();
     expect(screen.queryByRole('tab', { name: 'Iced' })).not.toBeInTheDocument();
 
-    expect(screen.getByRole('button', { name: /1 shot/i })).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: /2 shots/i })).toBeInTheDocument();
-    expect(screen.queryByRole('button', { name: /4 shots/i })).not.toBeInTheDocument();
+    const paramsSection = screen.getByRole('region', { name: /Drink parameters/i });
+    expect(within(paramsSection).getByRole('button', { name: /Espresso/i })).toBeInTheDocument();
+    expect(within(paramsSection).getByRole('button', { name: /Ratio/i })).toBeInTheDocument();
+    expect(within(paramsSection).queryByRole('button', { name: /^Ice/i })).not.toBeInTheDocument();
+    expect(within(paramsSection).queryByRole('button', { name: /Syrup/i })).not.toBeInTheDocument();
 
-    fireEvent.click(screen.getByRole('tab', { name: 'Cup' }));
-    expect(screen.getByRole('button', { name: /8 oz/i })).toBeInTheDocument();
-    expect(screen.queryByRole('button', { name: /12 oz/i })).not.toBeInTheDocument();
-    expect(screen.queryByRole('button', { name: /16 oz/i })).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole('tab', { name: 'Fit to Cup' }));
+    expect(screen.getByRole('button', { name: '8 oz' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: '12 oz' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: '16 oz' })).toBeInTheDocument();
     cortadoRender.unmount();
 
     window.location.hash = '#/mix/americano';
     render(<App />);
     expect(screen.getByRole('heading', { name: 'Americano' })).toBeInTheDocument();
-    const ratioChip = screen.getByRole('button', { name: '1:5.0' });
-    fireEvent.click(ratioChip);
+
+    fireEvent.click(screen.getByRole('button', { name: /Ratio/i }));
+    const ratioDialog = screen.getByRole('dialog', { name: 'Adjust Ratio' });
+    fireEvent.click(within(ratioDialog).getByRole('button', { name: '1:5.0' }));
+    fireEvent.click(within(ratioDialog).getByRole('button', { name: 'Close' }));
     expect(useDialedStore.getState().drinks.americano.recipe.ratio_override).toBe(5);
 
     fireEvent.click(screen.getByRole('tab', { name: 'Iced' }));
-    fireEvent.click(screen.getByRole('button', { name: /4 shots/i }));
+    const icedParams = screen.getByRole('region', { name: /Drink parameters/i });
+    fireEvent.click(within(icedParams).getByRole('button', { name: /Espresso/i }));
+    const espressoDialog = screen.getByRole('dialog', { name: 'Adjust Espresso' });
+    fireEvent.click(within(espressoDialog).getByRole('button', { name: '72g' }));
+    fireEvent.click(within(espressoDialog).getByRole('button', { name: 'Close' }));
     expect(screen.getByText('20 oz+ / Split into 2 cups')).toBeInTheDocument();
 
     fireEvent.click(screen.getByRole('button', { name: /^Reset$/i }));
     fireEvent.click(screen.getByRole('button', { name: /Confirm/i }));
     expect(useDialedStore.getState().drinks.americano.recipe.shot_count).toBe(2);
     expect(useDialedStore.getState().drinks.americano.recipe.mode).toBe('hot');
+    expect(useDialedStore.getState().drinks.americano.recipe.espresso_g).toBeUndefined();
   });
 
   test('TroubleshootSheet disables At limit fixes and preserves motion-tier-2 attributes', () => {
@@ -314,7 +324,7 @@ describe('Dialed AppFlows integration (Task 10)', () => {
     expect(document.documentElement.dataset.theme).toBe('light');
   });
 
-  test('MixHomePage shows espresso grams for full-cup lock drinks instead of extrapolated shot count', () => {
+  test('MixHomePage displays live espresso grams, effective ratio, and cup summary instead of shot count', () => {
     const latte = useDialedStore.getState().drinks['cafe-latte'].recipe;
     useDialedStore.getState().updateDrinkRecipe('cafe-latte', {
       ...latte,
@@ -326,7 +336,202 @@ describe('Dialed AppFlows integration (Task 10)', () => {
     render(<App />);
 
     const latteCard = screen.getByRole('button', { name: /Cafe Latte/i });
-    expect(latteCard).toHaveTextContent(/16 oz cup · 93g espresso/i);
+    expect(latteCard).toHaveTextContent(/93g · 1:3\.3 · 16 oz/i);
     expect(latteCard).not.toHaveTextContent(/5 shots/i);
+  });
+
+  test('Mix 8 oz Hot Cafe Latte in Fit to Cup with 36g espresso shows 168g milk, 1:4.7, Milkier cue, and MixHome summary', () => {
+    window.location.hash = '#/mix/cafe-latte';
+    render(<App />);
+
+    fireEvent.click(screen.getByRole('tab', { name: 'Fit to Cup' }));
+    fireEvent.click(screen.getByRole('button', { name: '8 oz' }));
+
+    const paramsRegion = screen.getByRole('region', { name: /Drink parameters/i });
+    expect(screen.getByText('Milkier')).toBeInTheDocument();
+    expect(within(paramsRegion).getByRole('button', { name: /Espresso/i })).toHaveTextContent('36g');
+    expect(within(paramsRegion).getByRole('button', { name: /Ratio/i })).toHaveTextContent('1:4.7');
+    expect(screen.getByRole('button', { name: /Steamed Milk/i })).toHaveTextContent('+168g/ml');
+
+    fireEvent.click(screen.getByRole('button', { name: 'Back to Mix' }));
+    const latteCard = screen.getByRole('button', { name: /Cafe Latte/i });
+    expect(latteCard).toHaveTextContent('36g · 1:4.7 · 8 oz');
+  });
+
+  test('Ratio tile in Fit to Cup back-solves espresso_g, Scale espresso to cup sets 47g, and Ice/Syrup Auto resets overrides', async () => {
+    window.location.hash = '#/mix/cafe-latte';
+    const latteRender = render(<App />);
+
+    fireEvent.click(screen.getByRole('tab', { name: 'Fit to Cup' }));
+    fireEvent.click(screen.getByRole('button', { name: '8 oz' }));
+
+    fireEvent.click(screen.getByRole('button', { name: /Ratio/i }));
+    const ratioDialog = screen.getByRole('dialog', { name: 'Adjust Ratio' });
+    expect(ratioDialog).toHaveTextContent('Adjusts espresso to keep cup full');
+
+    fireEvent.change(within(ratioDialog).getByRole('slider', { name: /Brew ratio/i }), {
+      target: { value: '2.5' },
+    });
+    expect(useDialedStore.getState().drinks['cafe-latte'].recipe.espresso_g).toBe(58);
+    expect(useDialedStore.getState().drinks['cafe-latte'].recipe.ratio_override).toBeUndefined();
+    fireEvent.click(within(ratioDialog).getByRole('button', { name: 'Close' }));
+
+    await waitFor(() => {
+      expect(screen.queryByRole('dialog', { name: 'Adjust Ratio' })).not.toBeInTheDocument();
+    });
+
+    const paramsRegion = screen.getByRole('region', { name: /Drink parameters/i });
+    fireEvent.click(within(paramsRegion).getByRole('button', { name: /Espresso/i }));
+    const espressoDialog = screen.getByRole('dialog', { name: 'Adjust Espresso' });
+    fireEvent.click(within(espressoDialog).getByRole('button', { name: /Scale espresso to cup/i }));
+    expect(useDialedStore.getState().drinks['cafe-latte'].recipe.espresso_g).toBe(47);
+    latteRender.unmount();
+
+    window.location.hash = '#/mix/iced-shaken-espresso';
+    render(<App />);
+
+    const shakenParams = screen.getByRole('region', { name: /Drink parameters/i });
+    fireEvent.click(within(shakenParams).getByRole('button', { name: /Ice/i }));
+    const iceDialog = screen.getByRole('dialog', { name: 'Adjust Ice' });
+    fireEvent.click(within(iceDialog).getByRole('button', { name: '140g' }));
+    expect(useDialedStore.getState().drinks['iced-shaken-espresso'].recipe.ice_g).toBe(140);
+    fireEvent.click(within(iceDialog).getByRole('button', { name: 'Auto' }));
+    expect(useDialedStore.getState().drinks['iced-shaken-espresso'].recipe.ice_g).toBeNull();
+    fireEvent.click(within(iceDialog).getByRole('button', { name: 'Close' }));
+
+    await waitFor(() => {
+      expect(screen.queryByRole('dialog', { name: 'Adjust Ice' })).not.toBeInTheDocument();
+    });
+
+    fireEvent.click(within(shakenParams).getByRole('button', { name: /Syrup/i }));
+    const syrupDialog = screen.getByRole('dialog', { name: 'Adjust Syrup' });
+    fireEvent.click(within(syrupDialog).getByRole('button', { name: '24g' }));
+    expect(useDialedStore.getState().drinks['iced-shaken-espresso'].recipe.syrup_g).toBe(24);
+    fireEvent.click(within(syrupDialog).getByRole('button', { name: 'Auto' }));
+    expect(useDialedStore.getState().drinks['iced-shaken-espresso'].recipe.syrup_g).toBeNull();
+  });
+
+  test('Use My Espresso Yield pulls live Espresso recipe yield into Mix drink', () => {
+    const espressoRecipe = useDialedStore.getState().methods.espresso.recipe;
+    useDialedStore.getState().updateMethodRecipe('espresso', {
+      ...espressoRecipe,
+      dose_g: 20,
+      ratio: 2.2,
+    });
+
+    window.location.hash = '#/mix/cafe-latte';
+    render(<App />);
+
+    const paramsRegion = screen.getByRole('region', { name: /Drink parameters/i });
+    fireEvent.click(within(paramsRegion).getByRole('button', { name: /Espresso/i }));
+    const dialog = screen.getByRole('dialog', { name: 'Adjust Espresso' });
+    const useYieldBtn = within(dialog).getByRole('button', { name: /Use My Espresso Yield/i });
+    expect(useYieldBtn).toHaveTextContent('44g from your Espresso recipe');
+    fireEvent.click(useYieldBtn);
+
+    expect(useDialedStore.getState().drinks['cafe-latte'].recipe.espresso_g).toBe(44);
+  });
+
+  test('Switching EN -> ID in SettingsSheet updates nav, Brew Home, Cheatsheet, Troubleshoot, and Mix without reload', async () => {
+    render(<App />);
+
+    fireEvent.click(screen.getByRole('button', { name: /Open settings/i }));
+    const settingsDialog = screen.getByRole('dialog', { name: 'Settings' });
+    fireEvent.click(within(settingsDialog).getByRole('tab', { name: 'ID' }));
+
+    const idSettingsDialog = screen.getByRole('dialog', { name: 'Pengaturan' });
+    expect(idSettingsDialog).toHaveTextContent('Referensi kalibrasi perkiraan');
+    fireEvent.click(within(idSettingsDialog).getByRole('button', { name: 'Tutup' }));
+
+    await waitFor(() => {
+      expect(screen.queryByRole('dialog', { name: 'Pengaturan' })).not.toBeInTheDocument();
+    });
+
+    const nav = screen.getByRole('navigation', { name: 'Navigasi utama' });
+    expect(within(nav).getByRole('link', { name: 'Seduh' })).toBeInTheDocument();
+    expect(within(nav).getByRole('link', { name: 'Racik' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Buka pengaturan' })).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole('button', { name: /Hot V60/i }));
+    expect(screen.getByRole('button', { name: 'Mulai Seduh' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Tambah Biji' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Pilih Preset' })).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Diagnosis' }));
+    const troubleshootDialog = screen.getByRole('dialog', { name: 'Diagnosis Rasa' });
+    expect(within(troubleshootDialog).getByText('Terlalu Asam')).toBeInTheDocument();
+    fireEvent.click(within(troubleshootDialog).getByRole('button', { name: 'Tutup' }));
+
+    await waitFor(() => {
+      expect(screen.queryByRole('dialog', { name: 'Diagnosis Rasa' })).not.toBeInTheDocument();
+    });
+
+    fireEvent.click(screen.getByRole('button', { name: 'Kembali ke Beranda' }));
+    const brewHomeNav = screen.getByRole('navigation', { name: 'Navigasi utama' });
+    fireEvent.click(within(brewHomeNav).getByRole('link', { name: 'Racik' }));
+
+    const latteCard = screen.getByRole('button', { name: /Cafe Latte/i });
+    expect(latteCard).toHaveTextContent('Panas / Dingin');
+    fireEvent.click(latteCard);
+
+    expect(screen.getByText('Total Minuman')).toBeInTheDocument();
+    expect(screen.getByText('Langkah Racik')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Diagnosis' })).toBeInTheDocument();
+  });
+
+  test('Post-Brew Tasting -> Fix in Troubleshoot wires highlightedSymptomId inside data-theme="brew" in App', async () => {
+    window.location.hash = '#/brew/hot-v60/timer';
+    const hotRender = render(<App />);
+
+    fireEvent.click(screen.getByRole('button', { name: /Start Brew/i }));
+    fireEvent.click(screen.getByRole('button', { name: /Finish Brew/i }));
+    fireEvent.click(screen.getByRole('button', { name: /\+ Tag SCA Notes/i }));
+
+    const wheelDialog = screen.getByRole('dialog', { name: /Cup Tasting Notes/i });
+    fireEvent.change(within(wheelDialog).getByPlaceholderText(/Search flavors/i), {
+      target: { value: 'Acetic' },
+    });
+    fireEvent.click(within(wheelDialog).getByRole('button', { name: /Acetic Acid/i }));
+    fireEvent.click(within(wheelDialog).getByRole('button', { name: 'Done' }));
+
+    await waitFor(() => {
+      expect(screen.queryByRole('dialog', { name: /Cup Tasting Notes/i })).not.toBeInTheDocument();
+    });
+
+    fireEvent.click(screen.getByRole('button', { name: /Fix in Troubleshoot/i }));
+    const troubleshootDialog = screen.getByRole('dialog', { name: 'Troubleshoot' });
+    expect(troubleshootDialog.closest('[data-theme="brew"]')).not.toBeNull();
+    const cards = troubleshootDialog.querySelectorAll('article');
+    expect(cards[0]).toHaveTextContent('From tasting notes');
+    expect(cards[0]).toHaveTextContent('Too Sour / Acidic');
+    hotRender.unmount();
+
+    window.location.hash = '#/brew/espresso/timer';
+    render(<App />);
+    fireEvent.click(screen.getByRole('button', { name: /Start Shot/i }));
+    fireEvent.click(screen.getByRole('button', { name: /Stop Shot/i }));
+    fireEvent.click(screen.getByRole('button', { name: /\+ Tag SCA Notes/i }));
+
+    const espressoWheel = screen.getByRole('dialog', { name: /Cup Tasting Notes/i });
+    fireEvent.change(within(espressoWheel).getByPlaceholderText(/Search flavors/i), {
+      target: { value: 'Acetic' },
+    });
+    fireEvent.click(within(espressoWheel).getByRole('button', { name: /Acetic Acid/i }));
+    fireEvent.change(within(espressoWheel).getByPlaceholderText(/Search flavors/i), {
+      target: { value: 'Bitter' },
+    });
+    fireEvent.click(within(espressoWheel).getByRole('button', { name: /^Bitter$/i }));
+    fireEvent.click(within(espressoWheel).getByRole('button', { name: 'Done' }));
+
+    await waitFor(() => {
+      expect(screen.queryByRole('dialog', { name: /Cup Tasting Notes/i })).not.toBeInTheDocument();
+    });
+
+    fireEvent.click(screen.getByRole('button', { name: /Fix in Troubleshoot/i }));
+    const espressoTroubleshoot = screen.getByRole('dialog', { name: 'Troubleshoot' });
+    expect(espressoTroubleshoot.closest('[data-theme="brew"]')).not.toBeNull();
+    const espressoCards = espressoTroubleshoot.querySelectorAll('article');
+    expect(espressoCards[0]).toHaveTextContent('From tasting notes');
+    expect(espressoCards[0]).toHaveTextContent('Sour + Bitter / Channeling');
   });
 });

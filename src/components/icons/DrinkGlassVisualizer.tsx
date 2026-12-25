@@ -3,6 +3,7 @@ import { motion } from 'motion/react';
 import type { ComputedDrinkLayer } from '../../engine/drinkCalculator';
 import type { DrinkLayer, DrinkMode } from '../../engine/types';
 import { useReducedMotion } from '../../hooks/useReducedMotion';
+import { useTranslation } from '../../i18n/useTranslation';
 
 export interface DrinkGlassVisualizerProps {
   layers: ComputedDrinkLayer[];
@@ -46,6 +47,7 @@ export function DrinkGlassVisualizer({
 }: DrinkGlassVisualizerProps) {
   const clipId = useId();
   const reduced = useReducedMotion();
+  const { t } = useTranslation();
   const roundedFillPct = Math.max(0, Math.round(cupFillPct));
   const fillFraction = Math.max(0, Math.min(1, cupFillPct / 100));
 
@@ -59,7 +61,10 @@ export function DrinkGlassVisualizer({
       viewBox="0 0 140 200"
       fill="none"
       role="img"
-      aria-label={`${mode === 'iced' ? 'Iced' : 'Hot'} drink glass, ${roundedFillPct}% full`}
+      aria-label={t(
+        mode === 'iced' ? 'drinkDetail.glassAriaIced' : 'drinkDetail.glassAriaHot',
+        { pct: roundedFillPct },
+      )}
       data-reduced-motion={reduced ? 'true' : 'false'}
       className={className}
     >

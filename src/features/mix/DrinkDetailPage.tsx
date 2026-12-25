@@ -4,8 +4,13 @@ import {
   BackIcon,
   CheckIcon,
   CloseIcon,
+  DoseIcon,
+  EspressoIcon,
+  IceIcon,
+  RatioIcon,
   ResetIcon,
   WarningIcon,
+  WaterDropIcon,
 } from '../../components/icons/CoffeeIcons';
 import { DrinkGlassVisualizer } from '../../components/icons/DrinkGlassVisualizer';
 import { AppShell } from '../../components/layout/AppShell';
@@ -13,8 +18,10 @@ import { GlassCard } from '../../components/ui/GlassCard';
 import { SegmentedPill } from '../../components/ui/SegmentedPill';
 import { getDefaultDrinkRecipe } from '../../engine/defaults';
 import { calculateDrinkBuild } from '../../engine/drinkCalculator';
-import type { CupSizeOz, DrinkId, DrinkLockMode, DrinkMode, ShotCount } from '../../engine/types';
+import type { CupSizeOz, DrinkId, DrinkMode, DrinkScaleMode } from '../../engine/types';
+import { useTranslation } from '../../i18n/useTranslation';
 import { useDialedStore } from '../../store/useDialedStore';
+import { DrinkAdjusterSheet, type DrinkAdjusterParamKey } from './DrinkAdjusterSheet';
 
 export interface DrinkDetailPageProps {
   onOpenTroubleshoot: (drinkId: DrinkId) => void;
@@ -29,8 +36,6 @@ const VALID_DRINKS: readonly DrinkId[] = [
   'iced-shaken-espresso',
 ];
 
-const AMERICANO_RATIO_OPTIONS = [4.0, 4.5, 5.0] as const;
-
 function isValidDrinkId(value: string | undefined): value is DrinkId {
   return VALID_DRINKS.includes(value as DrinkId);
 }
@@ -38,9 +43,11 @@ function isValidDrinkId(value: string | undefined): value is DrinkId {
 export function DrinkDetailPage({ onOpenTroubleshoot }: DrinkDetailPageProps) {
   const { drinkId } = useParams<{ drinkId: string }>();
   const navigate = useNavigate();
+  const { lang, t } = useTranslation();
 
   const [checkedIds, setCheckedIds] = useState<string[]>([]);
   const [confirmReset, setConfirmReset] = useState(false);
+  const [adjusterParam, setAdjusterParam] = useState<DrinkAdjusterParamKey | null>(null);
 
   const validDrinkId = isValidDrinkId(drinkId) ? drinkId : null;
   const drinkState = useDialedStore((s) => (validDrinkId ? s.drinks[validDrinkId] : null));
@@ -53,17 +60,18 @@ export function DrinkDetailPage({ onOpenTroubleshoot }: DrinkDetailPageProps) {
   useEffect(() => {
     setCheckedIds([]);
     setConfirmReset(false);
+    setAdjusterParam(null);
   }, [drinkId, activeMode]);
 
   if (!validDrinkId || !drinkState) {
     return (
       <AppShell
-        title="Drink Not Found"
+        title={t('drinkDetail.notFound')}
         headerLeft={
           <button
             type="button"
             onClick={() => navigate('/mix')}
-            aria-label="Back to Mix"
+            aria-label={t('drinkDetail.backToMix')}
             className="flex min-h-[44px] min-w-[44px] items-center justify-center rounded-full text-[var(--ink-primary)] hover:bg-[var(--accent-soft)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--accent)]"
           >
             <BackIcon size={20} />
@@ -71,15 +79,13 @@ export function DrinkDetailPage({ onOpenTroubleshoot }: DrinkDetailPageProps) {
         }
       >
         <GlassCard className="p-4">
-          <p className="text-sm text-[var(--ink-secondary)]">
-            That drink recipe does not exist in Dialed.
-          </p>
+          <p className="text-sm text-[var(--ink-secondary)]">{t('drinkDetail.notFoundDesc')}</p>
           <button
             type="button"
             onClick={() => navigate('/mix')}
             className="mt-3 min-h-[44px] rounded-xl bg-[var(--accent)] px-4 text-sm font-semibold text-white [[data-theme='dark']_&]:text-[#0F0D0B] [[data-theme='brew']_&]:text-[#080706]"
           >
-            Back to Mix
+            {t('drinkDetail.backToMix')}
           </button>
         </GlassCard>
       </AppShell>
@@ -87,7 +93,7 @@ export function DrinkDetailPage({ onOpenTroubleshoot }: DrinkDetailPageProps) {
   }
 
   const { recipe, meta } = drinkState;
-  const build = calculateDrinkBuild(recipe);
+  const build = calculateDrinkBuild(recipe, lang);
   const defaultRecipe = getDefaultDrinkRecipe(validDrinkId);
   const isCustomized =
     JSON.stringify(recipe) !== JSON.stringify(defaultRecipe) ||
@@ -96,6 +102,11 @@ export function DrinkDetailPage({ onOpenTroubleshoot }: DrinkDetailPageProps) {
   const effectiveMode: DrinkMode = recipe.available_modes.includes(recipe.mode)
     ? recipe.mode
     : recipe.available_modes[0];
+
+  const isIced = effectiveMode === 'iced';
+  const hasSyrup = validDrinkId === 'iced-shaken-espresso';
+  const isAutoIce = recipe.ice_g === undefined || recipe.ice_g === null;
+  const isAutoSyrup = recipe.syrup_g === undefined || recipe.syrup_g === null;
 
   const handleResetClick = () => {
     if (!isCustomized) {
@@ -110,12 +121,22 @@ export function DrinkDetailPage({ onOpenTroubleshoot }: DrinkDetailPageProps) {
     resetDrink(validDrinkId);
     setCheckedIds([]);
     setConfirmReset(false);
+    setAdjusterParam(null);
   };
 
   const toggleStep = (layerId: string) => {
     setCheckedIds((prev) =>
       prev.includes(layerId) ? prev.filter((id) => id !== layerId) : [...prev, layerId],
     );
+  };
+
+  const handleScaleModeChange = (nextScaleMode: DrinkScaleMode) => {
+    updateDrinkRecipe(validDrinkId, {
+      ...recipe,
+      scale_mode: nextScaleMode,
+      lock_mode: nextScaleMode === 'fit_cup' ? 'cup' : 'shots',
+      espresso_g: recipe.espresso_g ?? build.espressoG,
+    });
   };
 
   return (
@@ -125,7 +146,7 @@ export function DrinkDetailPage({ onOpenTroubleshoot }: DrinkDetailPageProps) {
         <button
           type="button"
           onClick={() => navigate('/mix')}
-          aria-label="Back to Mix"
+          aria-label={t('drinkDetail.backToMix')}
           className="flex min-h-[44px] min-w-[44px] items-center justify-center rounded-full text-[var(--ink-primary)] transition-colors hover:bg-[var(--accent-soft)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--accent)]"
         >
           <BackIcon size={20} />
@@ -139,14 +160,14 @@ export function DrinkDetailPage({ onOpenTroubleshoot }: DrinkDetailPageProps) {
               onClick={handleConfirmReset}
               className="min-h-[44px] rounded-full bg-[var(--accent)] px-3 text-xs font-semibold text-white [[data-theme='dark']_&]:text-[#0F0D0B] [[data-theme='brew']_&]:text-[#080706] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--accent)]"
             >
-              Confirm
+              {t('common.confirm')}
             </button>
             <button
               type="button"
               onClick={() => setConfirmReset(false)}
               className="min-h-[44px] rounded-full border border-[var(--specular-rim)] px-3 text-xs font-medium text-[var(--ink-secondary)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--accent)]"
             >
-              Cancel
+              {t('common.cancel')}
             </button>
           </div>
         ) : (
@@ -156,7 +177,7 @@ export function DrinkDetailPage({ onOpenTroubleshoot }: DrinkDetailPageProps) {
             className="flex min-h-[44px] items-center gap-1.5 rounded-full border border-[var(--specular-rim)] px-3 text-xs font-medium text-[var(--ink-secondary)] transition-colors hover:bg-[var(--accent-soft)] hover:text-[var(--ink-primary)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--accent)]"
           >
             <ResetIcon size={14} />
-            <span>Reset</span>
+            <span>{t('common.reset')}</span>
           </button>
         )
       }
@@ -170,7 +191,7 @@ export function DrinkDetailPage({ onOpenTroubleshoot }: DrinkDetailPageProps) {
             <button
               type="button"
               onClick={() => clearDrinkNote(validDrinkId)}
-              aria-label="Clear dial-in note"
+              aria-label={t('cheatsheet.clearNoteAria')}
               className="flex min-h-[44px] min-w-[44px] shrink-0 items-center justify-center rounded-full text-[var(--ink-secondary)] hover:text-[var(--ink-primary)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--accent)]"
             >
               <CloseIcon size={14} />
@@ -189,101 +210,178 @@ export function DrinkDetailPage({ onOpenTroubleshoot }: DrinkDetailPageProps) {
             />
             <div className="min-w-0 flex-1 space-y-2.5">
               <div>
-                <div className="text-xs text-[var(--ink-secondary)]">Total Drink</div>
+                <div className="text-xs text-[var(--ink-secondary)]">
+                  {t('drinkDetail.totalDrink')}
+                </div>
                 <div className="tabular-nums text-2xl font-semibold leading-tight text-[var(--ink-primary)]">
                   {build.totalVolumeMl}ml
                 </div>
                 <div className="tabular-nums mt-0.5 text-xs text-[var(--ink-secondary)]">
-                  {build.cupFillPct}% of {Math.round(build.cupCapacityMl)}ml glass · 1:
-                  {build.effectiveRatio}
+                  {t('drinkDetail.glassSummary', {
+                    pct: build.cupFillPct,
+                    cap: Math.round(build.cupCapacityMl),
+                    ratio: build.effectiveRatio,
+                  })}
                 </div>
               </div>
 
               <div>
-                <div className="text-xs text-[var(--ink-secondary)]">Espresso Base</div>
+                <div className="text-xs text-[var(--ink-secondary)]">
+                  {t('drinkDetail.espressoBase')}
+                </div>
                 <div className="tabular-nums text-base font-semibold text-[var(--ink-primary)]">
                   {build.espressoG}g
                 </div>
               </div>
 
-              {build.isOverflow ? (
-                <div
-                  role="status"
-                  className="inline-flex items-center gap-1.5 rounded-full border border-[var(--accent)] bg-[var(--accent-soft)] px-2.5 py-1 text-xs font-semibold text-[var(--ink-primary)]"
+              <div className="flex flex-wrap items-center gap-1.5">
+                {build.isOverflow ? (
+                  <div
+                    role="status"
+                    className="inline-flex items-center gap-1.5 rounded-full border border-[var(--accent)] bg-[var(--accent-soft)] px-2.5 py-1 text-xs font-semibold text-[var(--ink-primary)]"
+                  >
+                    <WarningIcon size={13} className="shrink-0 text-[var(--accent)]" />
+                    <span>{build.cupLabel}</span>
+                  </div>
+                ) : (
+                  <span className="inline-block rounded-full border border-[var(--specular-rim)] bg-[var(--accent-soft)] px-2.5 py-1 text-xs font-medium text-[var(--ink-primary)]">
+                    {build.cupLabel}
+                  </span>
+                )}
+
+                <span
+                  className={`inline-block rounded-full border px-2.5 py-1 text-xs font-medium ${
+                    build.strengthCue === 'balanced'
+                      ? 'border-[var(--specular-rim)] bg-[var(--accent-soft)] text-[var(--ink-primary)]'
+                      : 'border-[var(--accent)] bg-[var(--accent-soft)] font-semibold text-[var(--ink-primary)]'
+                  }`}
                 >
-                  <WarningIcon size={13} className="shrink-0 text-[var(--accent)]" />
-                  <span>{build.cupLabel}</span>
-                </div>
-              ) : (
-                <span className="inline-block rounded-full border border-[var(--specular-rim)] bg-[var(--accent-soft)] px-2.5 py-1 text-xs font-medium text-[var(--ink-primary)]">
-                  {build.cupLabel}
+                  {build.strengthLabel}
                 </span>
-              )}
+              </div>
             </div>
           </div>
         </GlassCard>
 
-        <section aria-label="Drink options" className="space-y-2.5">
+        <section aria-label={t('drinkDetail.paramsAria')} className="grid grid-cols-2 gap-2">
+          <GlassCard
+            interactive
+            onClick={() => setAdjusterParam('espresso')}
+            className="p-2.5"
+          >
+            <div className="flex items-center gap-1.5 text-xs text-[var(--ink-secondary)]">
+              <EspressoIcon size={15} />
+              <span>{t('drinkDetail.espressoG')}</span>
+            </div>
+            <div className="tabular-nums mt-0.5 text-lg font-semibold leading-tight">
+              {build.espressoG}g
+            </div>
+            <div className="mt-0.5 text-[11px] text-[var(--ink-secondary)]">
+              {t('drinkDetail.espressoBase')}
+            </div>
+          </GlassCard>
+
+          <GlassCard
+            interactive
+            onClick={() => setAdjusterParam('ratio')}
+            className="p-2.5"
+          >
+            <div className="flex items-center gap-1.5 text-xs text-[var(--ink-secondary)]">
+              <RatioIcon size={15} />
+              <span>{t('drinkDetail.ratio')}</span>
+            </div>
+            <div className="tabular-nums mt-0.5 text-lg font-semibold leading-tight">
+              1:{build.effectiveRatio}
+            </div>
+            <div className="mt-0.5 text-[11px] text-[var(--ink-secondary)]">
+              {build.scaleMode === 'fit_cup'
+                ? t('drinkDetail.fitToCup')
+                : t('drinkDetail.ratioLocked')}
+            </div>
+          </GlassCard>
+
+          {isIced && (
+            <GlassCard
+              interactive
+              onClick={() => setAdjusterParam('ice')}
+              className={`p-2.5 ${hasSyrup ? '' : 'col-span-2'}`}
+            >
+              <div className="flex items-center gap-1.5 text-xs text-[var(--ink-secondary)]">
+                <IceIcon size={15} />
+                <span>{t('drinkDetail.iceG')}</span>
+              </div>
+              <div className="tabular-nums mt-0.5 text-lg font-semibold leading-tight">
+                {build.iceG}g
+              </div>
+              {isAutoIce && (
+                <div className="mt-0.5 text-[11px] text-[var(--ink-secondary)]">
+                  {t('common.auto')}
+                </div>
+              )}
+            </GlassCard>
+          )}
+
+          {hasSyrup && (
+            <GlassCard
+              interactive
+              onClick={() => setAdjusterParam('syrup')}
+              className="p-2.5"
+            >
+              <div className="flex items-center gap-1.5 text-xs text-[var(--ink-secondary)]">
+                <WaterDropIcon size={15} />
+                <span>{t('drinkDetail.syrupG')}</span>
+              </div>
+              <div className="tabular-nums mt-0.5 text-lg font-semibold leading-tight">
+                {build.syrupG}g
+              </div>
+              {isAutoSyrup && (
+                <div className="mt-0.5 text-[11px] text-[var(--ink-secondary)]">
+                  {t('common.auto')}
+                </div>
+              )}
+            </GlassCard>
+          )}
+        </section>
+
+        <section aria-label={t('drinkDetail.optionsAria')} className="space-y-2.5">
           {recipe.available_modes.length > 1 ? (
             <SegmentedPill
               layoutId="drink-mode"
-              ariaLabel="Drink mode"
+              ariaLabel={t('drinkDetail.modeAria')}
               value={effectiveMode}
               onChange={(mode: DrinkMode) => {
                 updateDrinkRecipe(validDrinkId, { ...recipe, mode });
               }}
               options={[
-                { value: 'hot', label: 'Hot' },
-                { value: 'iced', label: 'Iced' },
+                { value: 'hot', label: t('mixHome.hot') },
+                { value: 'iced', label: t('mixHome.iced') },
               ]}
               className="w-full"
             />
           ) : (
-            <div className="text-xs font-medium text-[var(--ink-secondary)]">
-              {effectiveMode === 'iced' ? 'Iced build only' : 'Hot build only'}
+            <div className="flex items-center gap-1.5 text-xs font-medium text-[var(--ink-secondary)]">
+              <DoseIcon size={13} />
+              <span>
+                {effectiveMode === 'iced' ? t('drinkDetail.icedOnly') : t('drinkDetail.hotOnly')}
+              </span>
             </div>
           )}
 
           <div className="space-y-2">
             <SegmentedPill
-              layoutId="drink-lock-mode"
-              ariaLabel="Lock mode"
-              value={recipe.lock_mode}
-              onChange={(lock_mode: DrinkLockMode) =>
-                updateDrinkRecipe(validDrinkId, { ...recipe, lock_mode })
-              }
+              layoutId="drink-scale-mode"
+              ariaLabel={t('drinkDetail.scaleMode')}
+              value={build.scaleMode}
+              onChange={handleScaleModeChange}
               options={[
-                { value: 'shots', label: 'Shots' },
-                { value: 'cup', label: 'Cup' },
+                { value: 'ratio_locked', label: t('drinkDetail.ratioLocked') },
+                { value: 'fit_cup', label: t('drinkDetail.fitToCup') },
               ]}
               className="w-full"
             />
 
-            {recipe.lock_mode === 'shots' ? (
-              <div className="flex flex-wrap gap-2" role="group" aria-label="Shot count">
-                {build.allowedShotCounts.map((count: ShotCount) => {
-                  const active = recipe.shot_count === count;
-                  return (
-                    <button
-                      key={count}
-                      type="button"
-                      aria-pressed={active}
-                      onClick={() =>
-                        updateDrinkRecipe(validDrinkId, { ...recipe, shot_count: count })
-                      }
-                      className={`min-h-[44px] min-w-[44px] flex-1 rounded-xl border px-3 text-xs font-semibold tabular-nums transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--accent)] ${
-                        active
-                          ? 'border-[var(--accent)] bg-[var(--accent-soft)] text-[var(--ink-primary)]'
-                          : 'border-[var(--specular-rim)] text-[var(--ink-secondary)] hover:text-[var(--ink-primary)]'
-                      }`}
-                    >
-                      {count} {count === 1 ? 'shot' : 'shots'}
-                    </button>
-                  );
-                })}
-              </div>
-            ) : (
-              <div className="flex flex-wrap gap-2" role="group" aria-label="Cup size">
+            {build.scaleMode === 'fit_cup' && (
+              <div className="flex flex-wrap gap-2" role="group" aria-label={t('drinkDetail.cupSize')}>
                 {build.allowedCupSizes.map((size: CupSizeOz) => {
                   const active = recipe.cup_size_oz === size;
                   return (
@@ -292,7 +390,13 @@ export function DrinkDetailPage({ onOpenTroubleshoot }: DrinkDetailPageProps) {
                       type="button"
                       aria-pressed={active}
                       onClick={() =>
-                        updateDrinkRecipe(validDrinkId, { ...recipe, cup_size_oz: size })
+                        updateDrinkRecipe(validDrinkId, {
+                          ...recipe,
+                          cup_size_oz: size,
+                          scale_mode: 'fit_cup',
+                          lock_mode: 'cup',
+                          espresso_g: recipe.espresso_g ?? build.espressoG,
+                        })
                       }
                       className={`min-h-[44px] min-w-[44px] flex-1 rounded-xl border px-3 text-xs font-semibold tabular-nums transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--accent)] ${
                         active
@@ -300,54 +404,26 @@ export function DrinkDetailPage({ onOpenTroubleshoot }: DrinkDetailPageProps) {
                           : 'border-[var(--specular-rim)] text-[var(--ink-secondary)] hover:text-[var(--ink-primary)]'
                       }`}
                     >
-                      {size} oz
+                      {t('drinkDetail.cupSizeChip', { oz: size })}
                     </button>
                   );
                 })}
               </div>
             )}
           </div>
-
-          {validDrinkId === 'americano' && (
-            <div className="space-y-1.5">
-              <span className="block text-xs font-medium text-[var(--ink-secondary)]">
-                Water Ratio (1:4.0–1:5.0)
-              </span>
-              <div className="flex flex-wrap gap-2" role="group" aria-label="Americano water ratio">
-                {AMERICANO_RATIO_OPTIONS.map((ratioVal) => {
-                  const active = Math.abs(build.effectiveRatio - ratioVal) < 0.01;
-                  return (
-                    <button
-                      key={ratioVal}
-                      type="button"
-                      aria-pressed={active}
-                      onClick={() =>
-                        updateDrinkRecipe(validDrinkId, { ...recipe, ratio_override: ratioVal })
-                      }
-                      className={`min-h-[44px] min-w-[44px] flex-1 rounded-xl border px-3 text-xs font-semibold tabular-nums transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--accent)] ${
-                        active
-                          ? 'border-[var(--accent)] bg-[var(--accent-soft)] text-[var(--ink-primary)]'
-                          : 'border-[var(--specular-rim)] text-[var(--ink-secondary)] hover:text-[var(--ink-primary)]'
-                      }`}
-                    >
-                      1:{ratioVal.toFixed(1)}
-                    </button>
-                  );
-                })}
-              </div>
-            </div>
-          )}
         </section>
 
         <GlassCard className="p-3.5">
           <div className="mb-2 flex items-center justify-between gap-2 border-b border-[var(--specular-rim)] pb-2">
-            <h2 className="text-sm font-semibold text-[var(--ink-primary)]">Build Steps</h2>
+            <h2 className="text-sm font-semibold text-[var(--ink-primary)]">
+              {t('drinkDetail.buildSteps')}
+            </h2>
             <button
               type="button"
               onClick={() => setCheckedIds([])}
               className="min-h-[44px] rounded-xl px-2.5 text-xs font-semibold text-[var(--ink-secondary)] transition-colors hover:bg-[var(--accent-soft)] hover:text-[var(--ink-primary)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--accent)]"
             >
-              Reset Steps
+              {t('drinkDetail.resetSteps')}
             </button>
           </div>
 
@@ -376,7 +452,9 @@ export function DrinkDetailPage({ onOpenTroubleshoot }: DrinkDetailPageProps) {
                       {checked ? (
                         <>
                           <CheckIcon size={14} />
-                          <span className="sr-only">Step {index + 1} done</span>
+                          <span className="sr-only">
+                            {t('drinkDetail.stepDone', { step: index + 1 })}
+                          </span>
                         </>
                       ) : (
                         index + 1
@@ -396,10 +474,10 @@ export function DrinkDetailPage({ onOpenTroubleshoot }: DrinkDetailPageProps) {
 
                     <div className="tabular-nums shrink-0 text-right">
                       <div className="text-xs font-semibold text-[var(--ink-primary)]">
-                        +{layer.amountG}g/ml
+                        {t('drinkDetail.stepAmount', { amount: layer.amountG })}
                       </div>
                       <div className="text-[11px] text-[var(--ink-secondary)]">
-                        {layer.cumulativeG}g total
+                        {t('drinkDetail.stepTotal', { total: layer.cumulativeG })}
                       </div>
                     </div>
                   </button>
@@ -415,10 +493,18 @@ export function DrinkDetailPage({ onOpenTroubleshoot }: DrinkDetailPageProps) {
             onClick={() => onOpenTroubleshoot(validDrinkId)}
             className="min-h-[44px] w-full rounded-2xl border border-[var(--specular-rim)] bg-[var(--glass-sheet-fill)] px-4 text-sm font-semibold text-[var(--ink-primary)] transition-colors hover:bg-[var(--accent-soft)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--accent)]"
           >
-            Troubleshoot
+            {t('nav.troubleshoot')}
           </button>
         </div>
       </div>
+
+      <DrinkAdjusterSheet
+        open={adjusterParam !== null}
+        param={adjusterParam}
+        recipe={recipe}
+        onChange={(nextRecipe) => updateDrinkRecipe(validDrinkId, nextRecipe)}
+        onClose={() => setAdjusterParam(null)}
+      />
     </AppShell>
   );
 }

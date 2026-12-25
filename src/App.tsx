@@ -41,7 +41,9 @@ function AppContent() {
           path="/brew/:methodId"
           element={
             <RecipeCheatsheetPage
-              onOpenTroubleshoot={(id) => setTroubleshootTarget({ type: 'method', id })}
+              onOpenTroubleshoot={(id, highlightedSymptomId) =>
+                setTroubleshootTarget({ type: 'method', id, highlightedSymptomId })
+              }
             />
           }
         />
@@ -49,7 +51,9 @@ function AppContent() {
           path="/brew/espresso/timer"
           element={
             <EspressoBrewModePage
-              onOpenTroubleshoot={(id) => setTroubleshootTarget({ type: 'method', id })}
+              onOpenTroubleshoot={(id, highlightedSymptomId) =>
+                setTroubleshootTarget({ type: 'method', id, highlightedSymptomId })
+              }
             />
           }
         />
@@ -57,7 +61,9 @@ function AppContent() {
           path="/brew/:methodId/timer"
           element={
             <FilterBrewModePage
-              onOpenTroubleshoot={(id) => setTroubleshootTarget({ type: 'method', id })}
+              onOpenTroubleshoot={(id, highlightedSymptomId) =>
+                setTroubleshootTarget({ type: 'method', id, highlightedSymptomId })
+              }
             />
           }
         />

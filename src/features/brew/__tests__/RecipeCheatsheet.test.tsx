@@ -474,7 +474,7 @@ describe('BrewHomePage & RecipeCheatsheetPage (Task 6 & Task 8)', () => {
 
     fireEvent.click(screen.getByRole('button', { name: /Dosis/i }));
     expect(screen.getByRole('dialog', { name: 'Atur Dosis' })).toBeInTheDocument();
-    fireEvent.click(within(screen.getByRole('dialog', { name: 'Atur Dosis' })).getByRole('button', { name: 'Close' }));
+    fireEvent.click(within(screen.getByRole('dialog', { name: 'Atur Dosis' })).getByRole('button', { name: 'Tutup' }));
 
     fireEvent.click(screen.getByRole('button', { name: /Ice Split/i }));
     expect(screen.getByRole('dialog', { name: 'Porsi Panas / Es' })).toBeInTheDocument();

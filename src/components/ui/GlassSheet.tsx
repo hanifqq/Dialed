@@ -1,6 +1,7 @@
 import { useEffect, useId, useRef, type ReactNode } from 'react';
 import { AnimatePresence, motion } from 'motion/react';
 import { useReducedMotion } from '../../hooks/useReducedMotion';
+import { useTranslation } from '../../i18n/useTranslation';
 import { CloseIcon } from '../icons/CoffeeIcons';
 
 export interface GlassSheetProps {
@@ -25,6 +26,7 @@ export function GlassSheet({
 }: GlassSheetProps) {
   const titleId = useId();
   const reduced = useReducedMotion();
+  const { t } = useTranslation();
   const panelRef = useRef<HTMLDivElement>(null);
   const previousFocusRef = useRef<HTMLElement | null>(null);
   const onCloseRef = useRef(onClose);
@@ -130,7 +132,7 @@ export function GlassSheet({
               <button
                 type="button"
                 onClick={onClose}
-                aria-label="Close"
+                aria-label={t('common.close')}
                 className="flex min-h-[44px] min-w-[44px] shrink-0 items-center justify-center rounded-full text-[var(--ink-secondary)] transition-colors hover:bg-[var(--accent-soft)] hover:text-[var(--ink-primary)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--accent)]"
               >
                 <CloseIcon size={20} />

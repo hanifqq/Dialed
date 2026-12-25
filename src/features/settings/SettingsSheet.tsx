@@ -2,7 +2,9 @@ import { CheckIcon, ChevronRightIcon, ScienceIcon } from '../../components/icons
 import { GlassSheet } from '../../components/ui/GlassSheet';
 import { SegmentedPill } from '../../components/ui/SegmentedPill';
 import { GRINDER_PRESETS } from '../../engine/defaults';
-import type { GrinderId, UserPreferences } from '../../engine/types';
+import type { GrinderId, Language, UserPreferences } from '../../engine/types';
+import type { TranslationKey } from '../../i18n/en';
+import { useTranslation } from '../../i18n/useTranslation';
 import { useDialedStore } from '../../store/useDialedStore';
 
 export const GRINDER_SHORT_NAMES: Record<GrinderId, string> = {
@@ -13,6 +15,14 @@ export const GRINDER_SHORT_NAMES: Record<GrinderId, string> = {
   'generic-microns': 'Microns',
 };
 
+const GRINDER_FORMAT_KEYS: Record<GrinderId, TranslationKey> = {
+  'timemore-c5-esp': 'settings.grinderFormat.timemore-c5-esp',
+  'comandante-c40': 'settings.grinderFormat.comandante-c40',
+  '1zpresso-k-ultra': 'settings.grinderFormat.1zpresso-k-ultra',
+  'niche-zero': 'settings.grinderFormat.niche-zero',
+  'generic-microns': 'settings.grinderFormat.generic-microns',
+};
+
 export interface SettingsSheetProps {
   open: boolean;
   onClose: () => void;
@@ -20,11 +30,12 @@ export interface SettingsSheetProps {
 }
 
 export function SettingsSheet({ open, onClose, onOpenScience }: SettingsSheetProps) {
+  const { lang, t } = useTranslation();
   const preferences = useDialedStore((s) => s.preferences);
   const updatePreferences = useDialedStore((s) => s.updatePreferences);
 
   return (
-    <GlassSheet open={open} title="Settings" onClose={onClose}>
+    <GlassSheet open={open} title={t('settings.title')} onClose={onClose}>
       <div className="space-y-5">
         <section aria-labelledby="settings-grinder-heading" className="space-y-2">
           <div>
@@ -32,11 +43,9 @@ export function SettingsSheet({ open, onClose, onOpenScience }: SettingsSheetPro
               id="settings-grinder-heading"
               className="text-sm font-semibold text-[var(--ink-primary)]"
             >
-              Grinder Calibration
+              {t('settings.grinderHeading')}
             </h3>
-            <p className="text-xs text-[var(--ink-secondary)]">
-              Approximate calibration reference. Switching grinders keeps saved micron targets.
-            </p>
+            <p className="text-xs text-[var(--ink-secondary)]">{t('settings.grinderNote')}</p>
           </div>
 
           <div className="space-y-1.5">
@@ -57,7 +66,7 @@ export function SettingsSheet({ open, onClose, onOpenScience }: SettingsSheetPro
                   <div className="min-w-0">
                     <div className="text-sm font-semibold">{preset.name}</div>
                     <div className="text-xs text-[var(--ink-secondary)]">
-                      {preset.formatDescription}
+                      {t(GRINDER_FORMAT_KEYS[preset.id])}
                     </div>
                   </div>
                   {selected && <CheckIcon size={16} className="shrink-0 text-[var(--accent)]" />}
@@ -70,11 +79,11 @@ export function SettingsSheet({ open, onClose, onOpenScience }: SettingsSheetPro
         <section className="grid grid-cols-1 gap-4">
           <div className="space-y-1.5">
             <span className="block text-sm font-semibold text-[var(--ink-primary)]">
-              Temperature Unit
+              {t('settings.tempUnit')}
             </span>
             <SegmentedPill
               layoutId="settings-temp-unit"
-              ariaLabel="Temperature unit"
+              ariaLabel={t('settings.tempUnitAria')}
               value={preferences.temp_unit}
               onChange={(temp_unit) => updatePreferences({ temp_unit })}
               options={[
@@ -86,23 +95,42 @@ export function SettingsSheet({ open, onClose, onOpenScience }: SettingsSheetPro
           </div>
 
           <div className="space-y-1.5">
-            <span className="block text-sm font-semibold text-[var(--ink-primary)]">Theme</span>
+            <span className="block text-sm font-semibold text-[var(--ink-primary)]">
+              {t('settings.language')}
+            </span>
+            <SegmentedPill
+              layoutId="settings-language"
+              ariaLabel={t('settings.languageAria')}
+              value={lang}
+              onChange={(language: Language) => updatePreferences({ language })}
+              options={[
+                { value: 'en', label: t('settings.langEn') },
+                { value: 'id', label: t('settings.langId') },
+              ]}
+              className="w-full"
+            />
+          </div>
+
+          <div className="space-y-1.5">
+            <span className="block text-sm font-semibold text-[var(--ink-primary)]">
+              {t('settings.theme')}
+            </span>
             <SegmentedPill
               layoutId="settings-theme"
-              ariaLabel="Theme"
+              ariaLabel={t('settings.themeAria')}
               value={preferences.theme}
               onChange={(theme: UserPreferences['theme']) => updatePreferences({ theme })}
               options={[
-                { value: 'system', label: 'System' },
-                { value: 'light', label: 'Light' },
-                { value: 'dark', label: 'Dark' },
+                { value: 'system', label: t('settings.themeSystem') },
+                { value: 'light', label: t('settings.themeLight') },
+                { value: 'dark', label: t('settings.themeDark') },
               ]}
               className="w-full"
             />
           </div>
         </section>
 
-        <section aria-label="Feedback preferences" className="space-y-2">
+        <section aria-label={t('settings.feedbackAria')} className="space-y-2">
           <button
             type="button"
             role="switch"
@@ -111,10 +139,10 @@ export function SettingsSheet({ open, onClose, onOpenScience }: SettingsSheetPro
             className="flex min-h-[44px] w-full items-center justify-between gap-3 rounded-2xl border border-[var(--specular-rim)] px-3.5 py-2.5 text-left transition-colors hover:bg-[var(--accent-soft)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--accent)]"
           >
             <div>
-              <div className="text-sm font-semibold text-[var(--ink-primary)]">Sound Cues</div>
-              <div className="text-xs text-[var(--ink-secondary)]">
-                Pre-pour warning and step start chimes
+              <div className="text-sm font-semibold text-[var(--ink-primary)]">
+                {t('settings.sound')}
               </div>
+              <div className="text-xs text-[var(--ink-secondary)]">{t('settings.soundDesc')}</div>
             </div>
             <span
               className={`rounded-full px-2.5 py-1 text-xs font-semibold ${
@@ -123,7 +151,7 @@ export function SettingsSheet({ open, onClose, onOpenScience }: SettingsSheetPro
                   : 'border border-[var(--specular-rim)] text-[var(--ink-secondary)]'
               }`}
             >
-              {preferences.sound_enabled ? 'On' : 'Off'}
+              {preferences.sound_enabled ? t('settings.on') : t('settings.off')}
             </span>
           </button>
 
@@ -135,10 +163,10 @@ export function SettingsSheet({ open, onClose, onOpenScience }: SettingsSheetPro
             className="flex min-h-[44px] w-full items-center justify-between gap-3 rounded-2xl border border-[var(--specular-rim)] px-3.5 py-2.5 text-left transition-colors hover:bg-[var(--accent-soft)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--accent)]"
           >
             <div>
-              <div className="text-sm font-semibold text-[var(--ink-primary)]">Haptic Pulse</div>
-              <div className="text-xs text-[var(--ink-secondary)]">
-                Subtle vibration at step transitions where supported
+              <div className="text-sm font-semibold text-[var(--ink-primary)]">
+                {t('settings.haptics')}
               </div>
+              <div className="text-xs text-[var(--ink-secondary)]">{t('settings.hapticsDesc')}</div>
             </div>
             <span
               className={`rounded-full px-2.5 py-1 text-xs font-semibold ${
@@ -147,7 +175,7 @@ export function SettingsSheet({ open, onClose, onOpenScience }: SettingsSheetPro
                   : 'border border-[var(--specular-rim)] text-[var(--ink-secondary)]'
               }`}
             >
-              {preferences.haptics_enabled ? 'On' : 'Off'}
+              {preferences.haptics_enabled ? t('settings.on') : t('settings.off')}
             </span>
           </button>
         </section>
@@ -159,7 +187,7 @@ export function SettingsSheet({ open, onClose, onOpenScience }: SettingsSheetPro
         >
           <span className="flex items-center gap-2.5 text-sm font-semibold text-[var(--ink-primary)]">
             <ScienceIcon size={18} />
-            <span>Science &amp; Sources</span>
+            <span>{t('settings.scienceSources')}</span>
           </span>
           <ChevronRightIcon size={18} className="text-[var(--ink-secondary)]" />
         </button>

@@ -2,6 +2,7 @@ import type { ReactNode } from 'react';
 import { NavLink, useLocation } from 'react-router-dom';
 import { motion } from 'motion/react';
 import { useReducedMotion } from '../../hooks/useReducedMotion';
+import { useTranslation } from '../../i18n/useTranslation';
 import { HotV60Icon, MixGlassIcon } from '../icons/CoffeeIcons';
 import { AmbientBackdrop } from '../ui/AmbientBackdrop';
 
@@ -93,16 +94,17 @@ export function AppShell({
 
 function FloatingBottomNav({ reduced }: { reduced: boolean }) {
   const { pathname } = useLocation();
+  const { t } = useTranslation();
   const isMix = pathname.startsWith('/mix');
 
   const items = [
-    { to: '/', label: 'Brew', active: !isMix, icon: <HotV60Icon size={18} /> },
-    { to: '/mix', label: 'Mix', active: isMix, icon: <MixGlassIcon size={18} /> },
+    { to: '/', label: t('nav.brew'), active: !isMix, icon: <HotV60Icon size={18} /> },
+    { to: '/mix', label: t('nav.mix'), active: isMix, icon: <MixGlassIcon size={18} /> },
   ];
 
   return (
     <nav
-      aria-label="Primary"
+      aria-label={t('nav.primaryAria')}
       className="pointer-events-none fixed inset-x-0 bottom-[calc(1rem+env(safe-area-inset-bottom))] z-40 flex justify-center px-4"
     >
       <div className="glass-pill pointer-events-auto inline-flex items-center gap-1 rounded-full p-1">

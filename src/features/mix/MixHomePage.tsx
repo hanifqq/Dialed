@@ -4,6 +4,7 @@ import { AppShell } from '../../components/layout/AppShell';
 import { GlassCard } from '../../components/ui/GlassCard';
 import { calculateDrinkBuild } from '../../engine/drinkCalculator';
 import type { DrinkId, DrinkMode } from '../../engine/types';
+import { useTranslation } from '../../i18n/useTranslation';
 import { useDialedStore } from '../../store/useDialedStore';
 import { GRINDER_SHORT_NAMES } from '../settings/SettingsSheet';
 
@@ -20,26 +21,27 @@ const DRINK_ORDER: readonly DrinkId[] = [
   'iced-shaken-espresso',
 ];
 
-function formatModePill(modes: DrinkMode[]): string {
-  if (modes.includes('hot') && modes.includes('iced')) return 'Hot / Iced';
-  return modes[0] === 'iced' ? 'Iced' : 'Hot';
-}
-
 export function MixHomePage({ onOpenSettings }: MixHomePageProps) {
   const navigate = useNavigate();
+  const { lang, t } = useTranslation();
   const drinks = useDialedStore((s) => s.drinks);
   const preferences = useDialedStore((s) => s.preferences);
   const grinderShort = GRINDER_SHORT_NAMES[preferences.grinder_id];
 
+  const formatModePill = (modes: DrinkMode[]): string => {
+    if (modes.includes('hot') && modes.includes('iced')) return t('mixHome.hotIced');
+    return modes[0] === 'iced' ? t('mixHome.iced') : t('mixHome.hot');
+  };
+
   return (
     <AppShell
       showNav
-      title="Dialed"
+      title={t('brewHome.title')}
       headerRight={
         <button
           type="button"
           onClick={onOpenSettings}
-          aria-label="Open settings"
+          aria-label={t('brewHome.openSettings')}
           className="flex min-h-[44px] items-center gap-1.5 rounded-full border border-[var(--specular-rim)] bg-[var(--accent-soft)] px-3 text-xs font-medium text-[var(--ink-primary)] transition-colors hover:bg-[var(--glass-card-fill)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--accent)]"
         >
           <GearIcon size={15} />
@@ -49,21 +51,20 @@ export function MixHomePage({ onOpenSettings }: MixHomePageProps) {
         </button>
       }
     >
-      <section aria-label="Espresso drinks" className="space-y-3">
+      <section aria-label={t('mixHome.drinksAria')} className="space-y-3">
         {DRINK_ORDER.map((drinkId, index) => {
           const entry = drinks[drinkId];
-          const build = calculateDrinkBuild(entry.recipe);
-          const isFullCupLock =
-            entry.recipe.lock_mode === 'cup' && build.allowedCupSizes.length > 1;
-          const shotLabel = `${entry.recipe.shot_count} ${
-            entry.recipe.shot_count === 1 ? 'shot' : 'shots'
-          }`;
-          const lockSummary =
-            entry.recipe.lock_mode === 'cup'
-              ? `${entry.recipe.cup_size_oz} oz cup · ${
-                  isFullCupLock ? `${build.espressoG}g espresso` : shotLabel
-                }`
-              : `${shotLabel} · ${build.cupLabel}`;
+          const build = calculateDrinkBuild(entry.recipe, lang);
+          const cupText =
+            build.scaleMode === 'fit_cup'
+              ? t('mixHome.cupOz', { oz: entry.recipe.cup_size_oz })
+              : build.cupLabel;
+          const summaryText = t('mixHome.cardSummary', {
+            espresso: build.espressoG,
+            ratio: build.effectiveRatio,
+            cup: cupText,
+            total: build.totalVolumeMl,
+          });
 
           return (
             <GlassCard
@@ -88,7 +89,7 @@ export function MixHomePage({ onOpenSettings }: MixHomePageProps) {
                       </span>
                     </div>
                     <p className="tabular-nums mt-0.5 text-xs text-[var(--ink-secondary)]">
-                      {lockSummary} · {build.totalVolumeMl}ml total
+                      {summaryText}
                     </p>
                   </div>
                 </div>
