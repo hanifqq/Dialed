@@ -353,6 +353,7 @@ describe('FilterBrewModePage & EspressoBrewModePage (Task 6 & Task 9)', () => {
 
     fireEvent.click(screen.getByRole('button', { name: 'Fix in Troubleshoot' }));
 
+    expect(screen.getAllByRole('dialog')).toHaveLength(1);
     const troubleshootDialog = screen.getByRole('dialog', { name: 'Troubleshoot' });
     expect(troubleshootDialog.closest('[data-theme="brew"]')).not.toBeNull();
     const cards = troubleshootDialog.querySelectorAll('article');
@@ -429,5 +430,23 @@ describe('FilterBrewModePage & EspressoBrewModePage (Task 6 & Task 9)', () => {
     const dialog = screen.getByRole('dialog', { name: 'Diagnosis Rasa' });
     expect(within(dialog).getByText('Dari catatan rasa')).toBeInTheDocument();
     expect(within(dialog).getByText('Terlalu Asam')).toBeInTheDocument();
+  });
+
+  test('EspressoBrewModePage localizes copy in Indonesian while keeping barista nouns', () => {
+    useDialedStore.getState().updatePreferences({ language: 'id' });
+
+    renderTimerRoute('/brew/espresso/timer');
+    expect(screen.getByRole('button', { name: 'Mulai Shot' })).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Mulai Shot' }));
+
+    expect(screen.getByText('Pre-infusion')).toBeInTheDocument();
+    advanceTimer(6500);
+    expect(screen.getByText('Ekstraksi Shot')).toBeInTheDocument();
+
+    const stopBtn = screen.getByRole('button', { name: 'Stop Shot' });
+    expect(stopBtn).toBeInTheDocument();
+    fireEvent.click(stopBtn);
+
+    expect(screen.getByText('Apa rasa yang muncul?')).toBeInTheDocument();
   });
 });

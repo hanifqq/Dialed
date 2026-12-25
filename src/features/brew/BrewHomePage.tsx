@@ -79,7 +79,7 @@ export function BrewHomePage({ onOpenSettings }: BrewHomePageProps) {
       entry.meta.bean?.roast_level ?? null,
       lang,
     );
-    if (!Number.isFinite(freshness.days) && freshness.stage !== 'future') return null;
+    if (Number.isNaN(freshness.days)) return null;
     return freshness.stage === 'future'
       ? freshness.label
       : `${t('brewHome.dayBadge', { days: freshness.days })} · ${freshness.label}`;
@@ -128,7 +128,10 @@ export function BrewHomePage({ onOpenSettings }: BrewHomePageProps) {
       name: espresso.recipe.name,
       subtitle: t('brewHome.espressoSubtitle', {
         shot: espressoShotLabel,
-        style: formatTitleCase(espresso.recipe.style),
+        style:
+          espresso.recipe.style === 'custom'
+            ? t('brewHome.shotCustom')
+            : formatTitleCase(espresso.recipe.style),
         yield: shotCalc.targetYieldG,
         min: shotCalc.targetWindowMinS,
         max: shotCalc.targetWindowMaxS,

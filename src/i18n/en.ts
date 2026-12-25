@@ -171,6 +171,7 @@ export const en = {
   'brewMode.pourOf': 'Pour {current} of {total}',
   'brewMode.drawdown': 'Drawdown',
   'brewMode.drawdownTarget': 'Target {min}–{max}',
+  'brewMode.totalWater': 'Total: {water}g',
   'brewMode.finishWhenDrains': 'Finish when bed drains',
   'brewMode.nextPourIn': 'Next pour in {seconds}s',
   'brewMode.drawdownIn': 'Drawdown in {seconds}s',

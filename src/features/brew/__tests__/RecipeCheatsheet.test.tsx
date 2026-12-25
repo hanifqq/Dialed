@@ -420,6 +420,35 @@ describe('BrewHomePage & RecipeCheatsheetPage (Task 6 & Task 8)', () => {
     expect(onOpenTroubleshoot).toHaveBeenCalledWith('hot-v60', 'hot-v60-too-sour');
   });
 
+  test('Lance Hedrick 1-2-1 keeps 2 pours with 120s bloom, hides Bloom chip, and tapping 3p detaches preset', async () => {
+    renderBrewRoutes('/brew/hot-v60');
+
+    fireEvent.click(screen.getByRole('button', { name: /^Preset$/i }));
+    const presetsDialog = screen.getByRole('dialog', { name: 'Brew Presets' });
+    fireEvent.click(within(presetsDialog).getByRole('button', { name: /Lance Hedrick 1-2-1/i }));
+
+    await waitFor(() => {
+      expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+    });
+
+    expect(screen.getByText('2 pours')).toBeInTheDocument();
+    expect(screen.getByText('0:00–2:00')).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /Reset bloom duration/i })).not.toBeInTheDocument();
+
+    const threePourTab = screen.getByRole('tab', { name: '3p' });
+    expect(threePourTab).toHaveAttribute('aria-selected', 'false');
+
+    fireEvent.click(threePourTab);
+
+    const updated = useDialedStore.getState().methods['hot-v60'].recipe;
+    expect(updated.preset_id).toBeNull();
+    if (updated.category === 'filter') {
+      expect(updated.pour_count).toBe(3);
+      expect(updated.custom_pour_schedule).toBeUndefined();
+    }
+    expect(screen.getByRole('button', { name: /^Preset$/i })).toBeInTheDocument();
+  });
+
   test('renders Indonesian strings across BrewHomePage, RecipeCheatsheetPage, ParameterAdjusterSheet, and IceSplitSheet when language is id', () => {
     useDialedStore.getState().updatePreferences({ language: 'id' });
     useDialedStore.getState().updateMethodBean('hot-v60', {

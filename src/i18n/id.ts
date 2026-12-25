@@ -173,6 +173,7 @@ export const id: Record<TranslationKey, string> = {
   'brewMode.pourOf': 'Pour {current} dari {total}',
   'brewMode.drawdown': 'Drawdown',
   'brewMode.drawdownTarget': 'Target {min}–{max}',
+  'brewMode.totalWater': 'Total: {water}g',
   'brewMode.finishWhenDrains': 'Selesaikan saat air tiris',
   'brewMode.nextPourIn': 'Pour berikutnya {seconds}d lagi',
   'brewMode.drawdownIn': 'Drawdown {seconds}d lagi',

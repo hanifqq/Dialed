@@ -64,6 +64,7 @@ export function FilterBrewModePage({ onOpenTroubleshoot }: FilterBrewModePagePro
 
   const [confirmRestart, setConfirmRestart] = useState(false);
   const [tastingWheelOpen, setTastingWheelOpen] = useState(false);
+  const [suppressTastingWheel, setSuppressTastingWheel] = useState(false);
   const [finishedSummary, setFinishedSummary] = useState<{
     recordedS: number;
     expectedMinS: number;
@@ -124,6 +125,7 @@ export function FilterBrewModePage({ onOpenTroubleshoot }: FilterBrewModePagePro
   useEffect(() => {
     setConfirmRestart(false);
     setTastingWheelOpen(false);
+    setSuppressTastingWheel(false);
     setFinishedSummary(null);
     resetTimer();
   }, [methodId, resetTimer]);
@@ -214,6 +216,7 @@ export function FilterBrewModePage({ onOpenTroubleshoot }: FilterBrewModePagePro
     audio.unlock();
     setConfirmRestart(false);
     setTastingWheelOpen(false);
+    setSuppressTastingWheel(false);
     setFinishedSummary(null);
     timer.start();
   };
@@ -230,6 +233,7 @@ export function FilterBrewModePage({ onOpenTroubleshoot }: FilterBrewModePagePro
   const handleConfirmRestart = () => {
     setConfirmRestart(false);
     setTastingWheelOpen(false);
+    setSuppressTastingWheel(false);
     setFinishedSummary(null);
     timer.restart();
   };
@@ -239,6 +243,7 @@ export function FilterBrewModePage({ onOpenTroubleshoot }: FilterBrewModePagePro
     const recordedS = Math.round(finalMs / 1000);
     setConfirmRestart(false);
     setTastingWheelOpen(false);
+    setSuppressTastingWheel(false);
     setFinishedSummary({
       recordedS,
       expectedMinS: plan.expectedDrawdownMinS,
@@ -252,6 +257,7 @@ export function FilterBrewModePage({ onOpenTroubleshoot }: FilterBrewModePagePro
   const handleBrewAgain = () => {
     setConfirmRestart(false);
     setTastingWheelOpen(false);
+    setSuppressTastingWheel(false);
     setFinishedSummary(null);
     timer.restart();
   };
@@ -286,6 +292,8 @@ export function FilterBrewModePage({ onOpenTroubleshoot }: FilterBrewModePagePro
   );
 
   const handleOpenTroubleshoot = () => {
+    setTastingWheelOpen(false);
+    setSuppressTastingWheel(true);
     if (tastingDiagnosis) {
       onOpenTroubleshoot(validMethodId, tastingDiagnosis.symptomId);
     } else {
@@ -491,7 +499,9 @@ export function FilterBrewModePage({ onOpenTroubleshoot }: FilterBrewModePagePro
                     {isDrawdown ? t('brewMode.drawdown') : `+${activeStep.deltaG}g`}
                   </div>
                   <div className="tabular-nums mt-0.5 text-sm font-medium text-white">
-                    Total: {isDrawdown ? plan.hotWaterG : activeStep.cumulativeG}g
+                    {t('brewMode.totalWater', {
+                      water: isDrawdown ? plan.hotWaterG : activeStep.cumulativeG,
+                    })}
                   </div>
                 </div>
               </div>
@@ -704,7 +714,10 @@ export function FilterBrewModePage({ onOpenTroubleshoot }: FilterBrewModePagePro
                   </div>
                   <button
                     type="button"
-                    onClick={() => setTastingWheelOpen(true)}
+                    onClick={() => {
+                      setSuppressTastingWheel(false);
+                      setTastingWheelOpen(true);
+                    }}
                     className="min-h-[44px] shrink-0 rounded-xl border border-[var(--accent)] bg-[var(--accent-soft)] px-3 text-xs font-semibold text-white transition-colors hover:bg-[var(--accent)] hover:text-[#080706] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--accent)]"
                   >
                     {tastedNotes.length > 0
@@ -756,7 +769,7 @@ export function FilterBrewModePage({ onOpenTroubleshoot }: FilterBrewModePagePro
                     </p>
                     <button
                       type="button"
-                      onClick={() => onOpenTroubleshoot(validMethodId, tastingDiagnosis.symptomId)}
+                      onClick={handleOpenTroubleshoot}
                       className="min-h-[44px] shrink-0 rounded-xl bg-[var(--accent)] px-3.5 text-xs font-semibold text-[#080706] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--accent)]"
                     >
                       {t('brewMode.diagnosisFixCta')}
@@ -795,13 +808,15 @@ export function FilterBrewModePage({ onOpenTroubleshoot }: FilterBrewModePagePro
         )}
       </AppShell>
 
-      <ScaFlavorWheelSheet
-        open={tastingWheelOpen}
-        mode="tasting"
-        selectedIds={tastedNotes}
-        onSave={(ids) => updateMethodTastedNotes(validMethodId, ids)}
-        onClose={() => setTastingWheelOpen(false)}
-      />
+      {!suppressTastingWheel && (
+        <ScaFlavorWheelSheet
+          open={tastingWheelOpen}
+          mode="tasting"
+          selectedIds={tastedNotes}
+          onSave={(ids) => updateMethodTastedNotes(validMethodId, ids)}
+          onClose={() => setTastingWheelOpen(false)}
+        />
+      )}
     </div>
   );
 }

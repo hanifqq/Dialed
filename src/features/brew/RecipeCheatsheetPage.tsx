@@ -309,7 +309,9 @@ export function RecipeCheatsheetPage({ onOpenTroubleshoot }: RecipeCheatsheetPag
             <div className="mt-0.5 text-[11px] text-[var(--ink-secondary)]">
               {filterPlan
                 ? t('cheatsheet.poursCount', { count: filterPlan.steps.length })
-                : formatEspressoStyleLabel(espressoRecipe!.style)}
+                : espressoRecipe!.style === 'custom'
+                  ? t('brewHome.shotCustom')
+                  : formatEspressoStyleLabel(espressoRecipe!.style)}
             </div>
           </GlassCard>
 
@@ -361,7 +363,11 @@ export function RecipeCheatsheetPage({ onOpenTroubleshoot }: RecipeCheatsheetPag
                 <SegmentedPill
                   layoutId="filter-pour-count"
                   ariaLabel={t('cheatsheet.pourCountAria')}
-                  value={String(filterRecipe.pour_count) as '3' | '4' | '5'}
+                  value={
+                    filterRecipe.custom_pour_schedule?.length
+                      ? ('' as '3' | '4' | '5')
+                      : (String(filterRecipe.pour_count) as '3' | '4' | '5')
+                  }
                   onChange={(val) =>
                     updateMethodRecipe(validMethodId, {
                       ...filterRecipe,
@@ -570,7 +576,10 @@ export function RecipeCheatsheetPage({ onOpenTroubleshoot }: RecipeCheatsheetPag
                       : espressoRecipe.style
                   }
                   onChange={(style: Exclude<EspressoStyle, 'custom'>) =>
-                    updateMethodRecipe('espresso', applyEspressoStyle(espressoRecipe, style))
+                    updateMethodRecipe('espresso', {
+                      ...applyEspressoStyle(espressoRecipe, style),
+                      preset_id: null,
+                    })
                   }
                   options={[
                     { value: 'ristretto', label: 'Ristretto' },

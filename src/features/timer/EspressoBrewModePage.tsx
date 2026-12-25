@@ -58,6 +58,7 @@ export function EspressoBrewModePage({ onOpenTroubleshoot }: EspressoBrewModePag
 
   const [confirmRestart, setConfirmRestart] = useState(false);
   const [tastingWheelOpen, setTastingWheelOpen] = useState(false);
+  const [suppressTastingWheel, setSuppressTastingWheel] = useState(false);
   const [finishedSummary, setFinishedSummary] = useState<{
     recordedS: number;
     windowMinS: number;
@@ -133,6 +134,7 @@ export function EspressoBrewModePage({ onOpenTroubleshoot }: EspressoBrewModePag
     audio.unlock();
     setConfirmRestart(false);
     setTastingWheelOpen(false);
+    setSuppressTastingWheel(false);
     setFinishedSummary(null);
     timer.start();
   };
@@ -149,6 +151,7 @@ export function EspressoBrewModePage({ onOpenTroubleshoot }: EspressoBrewModePag
   const handleConfirmRestart = () => {
     setConfirmRestart(false);
     setTastingWheelOpen(false);
+    setSuppressTastingWheel(false);
     setFinishedSummary(null);
     timer.restart();
   };
@@ -158,6 +161,7 @@ export function EspressoBrewModePage({ onOpenTroubleshoot }: EspressoBrewModePag
     const recordedS = Math.round((finalMs / 1000) * 10) / 10;
     setConfirmRestart(false);
     setTastingWheelOpen(false);
+    setSuppressTastingWheel(false);
     setFinishedSummary({
       recordedS,
       windowMinS: shotCalc.targetWindowMinS,
@@ -169,6 +173,7 @@ export function EspressoBrewModePage({ onOpenTroubleshoot }: EspressoBrewModePag
   const handlePullAgain = () => {
     setConfirmRestart(false);
     setTastingWheelOpen(false);
+    setSuppressTastingWheel(false);
     setFinishedSummary(null);
     timer.restart();
   };
@@ -198,6 +203,8 @@ export function EspressoBrewModePage({ onOpenTroubleshoot }: EspressoBrewModePag
   );
 
   const handleOpenTroubleshoot = () => {
+    setTastingWheelOpen(false);
+    setSuppressTastingWheel(true);
     if (tastingDiagnosis) {
       onOpenTroubleshoot('espresso', tastingDiagnosis.symptomId);
     } else {
@@ -530,7 +537,10 @@ export function EspressoBrewModePage({ onOpenTroubleshoot }: EspressoBrewModePag
                   </div>
                   <button
                     type="button"
-                    onClick={() => setTastingWheelOpen(true)}
+                    onClick={() => {
+                      setSuppressTastingWheel(false);
+                      setTastingWheelOpen(true);
+                    }}
                     className="min-h-[44px] shrink-0 rounded-xl border border-[var(--accent)] bg-[var(--accent-soft)] px-3 text-xs font-semibold text-white transition-colors hover:bg-[var(--accent)] hover:text-[#080706] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--accent)]"
                   >
                     {tastedNotes.length > 0
@@ -582,7 +592,7 @@ export function EspressoBrewModePage({ onOpenTroubleshoot }: EspressoBrewModePag
                     </p>
                     <button
                       type="button"
-                      onClick={() => onOpenTroubleshoot('espresso', tastingDiagnosis.symptomId)}
+                      onClick={handleOpenTroubleshoot}
                       className="min-h-[44px] shrink-0 rounded-xl bg-[var(--accent)] px-3.5 text-xs font-semibold text-[#080706] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--accent)]"
                     >
                       {t('brewMode.diagnosisFixCta')}
@@ -621,13 +631,15 @@ export function EspressoBrewModePage({ onOpenTroubleshoot }: EspressoBrewModePag
         )}
       </AppShell>
 
-      <ScaFlavorWheelSheet
-        open={tastingWheelOpen}
-        mode="tasting"
-        selectedIds={tastedNotes}
-        onSave={(ids) => updateMethodTastedNotes('espresso', ids)}
-        onClose={() => setTastingWheelOpen(false)}
-      />
+      {!suppressTastingWheel && (
+        <ScaFlavorWheelSheet
+          open={tastingWheelOpen}
+          mode="tasting"
+          selectedIds={tastedNotes}
+          onSave={(ids) => updateMethodTastedNotes('espresso', ids)}
+          onClose={() => setTastingWheelOpen(false)}
+        />
+      )}
     </div>
   );
 }
