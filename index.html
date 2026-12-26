@@ -9,6 +9,7 @@
     <script>
       (function () {
         var mode = 'system';
+        var lang = '';
         try {
           var raw = localStorage.getItem('dialed:v1');
           if (raw) {
@@ -19,6 +20,13 @@
                 (parsed.state && parsed.state.preferences && parsed.state.preferences.theme));
             if (candidate === 'light' || candidate === 'dark' || candidate === 'system') {
               mode = candidate;
+            }
+            var langCandidate =
+              parsed &&
+              ((parsed.preferences && parsed.preferences.language) ||
+                (parsed.state && parsed.state.preferences && parsed.state.preferences.language));
+            if (langCandidate === 'en' || langCandidate === 'id') {
+              lang = langCandidate;
             }
           }
         } catch (e) {
@@ -31,6 +39,10 @@
               : 'light'
             : mode;
         document.documentElement.setAttribute('data-theme', resolved);
+        if (!lang && typeof navigator !== 'undefined' && typeof navigator.language === 'string') {
+          lang = navigator.language.toLowerCase().indexOf('id') === 0 ? 'id' : 'en';
+        }
+        document.documentElement.lang = lang || 'en';
       })();
     </script>
   </head>

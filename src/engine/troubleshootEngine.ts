@@ -694,7 +694,9 @@ export function getMethodTroubleshootSymptoms(
 
 function getNotePrefix(fix: TroubleshootFix, lang: Language): string {
   const symptomId = fix.id.split('__')[0];
-  return SYMPTOM_NOTE_PREFIXES[symptomId]?.[lang] ?? '';
+  return Object.hasOwn(SYMPTOM_NOTE_PREFIXES, symptomId)
+    ? (SYMPTOM_NOTE_PREFIXES[symptomId][lang] ?? '')
+    : '';
 }
 
 function formatMethodNoteAndSummary(

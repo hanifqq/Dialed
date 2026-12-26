@@ -436,10 +436,14 @@ describe('FilterBrewModePage & EspressoBrewModePage (Task 6 & Task 9)', () => {
     useDialedStore.getState().updatePreferences({ language: 'id' });
 
     renderTimerRoute('/brew/espresso/timer');
+    expect(screen.getByText('25–32d')).toBeInTheDocument();
+    expect(screen.getByText('6d')).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Mulai Shot' })).toBeInTheDocument();
     fireEvent.click(screen.getByRole('button', { name: 'Mulai Shot' }));
 
     expect(screen.getByText('Pre-infusion')).toBeInTheDocument();
+    expect(screen.getByText('00.0d')).toBeInTheDocument();
+    expect(screen.getByText('25–32d')).toBeInTheDocument();
     advanceTimer(6500);
     expect(screen.getByText('Ekstraksi Shot')).toBeInTheDocument();
 
@@ -447,6 +451,8 @@ describe('FilterBrewModePage & EspressoBrewModePage (Task 6 & Task 9)', () => {
     expect(stopBtn).toBeInTheDocument();
     fireEvent.click(stopBtn);
 
+    expect(screen.getByText('06.5d')).toBeInTheDocument();
+    expect(screen.getByText('25–32d')).toBeInTheDocument();
     expect(screen.getByText('Apa rasa yang muncul?')).toBeInTheDocument();
   });
 });

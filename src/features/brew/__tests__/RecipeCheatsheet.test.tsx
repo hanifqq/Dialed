@@ -480,4 +480,66 @@ describe('BrewHomePage & RecipeCheatsheetPage (Task 6 & Task 8)', () => {
     expect(screen.getByRole('dialog', { name: 'Porsi Panas / Es' })).toBeInTheDocument();
     unmountIced();
   });
+
+  test('Dose tile shows integer brew grams matching pour card across Hot, Iced, and Pretty Numbers modes', () => {
+    const hotRecipe = useDialedStore.getState().methods['hot-v60'].recipe;
+    if (hotRecipe.category === 'filter') {
+      useDialedStore.getState().updateMethodRecipe('hot-v60', {
+        ...hotRecipe,
+        dose_g: 15.5,
+        ratio: 16.7,
+        pretty_numbers: false,
+      });
+    }
+
+    const { unmount: unmountHot } = renderBrewRoutes('/brew/hot-v60');
+    const hotParams = screen.getByRole('region', { name: 'Recipe parameters' });
+    expect(within(hotParams).getByRole('button', { name: /Dose/i })).toHaveTextContent('259g total');
+    expect(screen.getAllByText('259g').length).toBeGreaterThanOrEqual(1);
+    unmountHot();
+
+    if (hotRecipe.category === 'filter') {
+      useDialedStore.getState().updateMethodRecipe('hot-v60', {
+        ...hotRecipe,
+        dose_g: 15.5,
+        ratio: 16.7,
+        pretty_numbers: true,
+      });
+    }
+    const { unmount: unmountPretty } = renderBrewRoutes('/brew/hot-v60');
+    const prettyParams = screen.getByRole('region', { name: 'Recipe parameters' });
+    expect(within(prettyParams).getByRole('button', { name: /Dose/i })).toHaveTextContent('260g total');
+    expect(screen.getAllByText('260g').length).toBeGreaterThanOrEqual(1);
+    unmountPretty();
+
+    const icedRecipe = useDialedStore.getState().methods['japanese-iced-v60'].recipe;
+    if (icedRecipe.category === 'filter') {
+      useDialedStore.getState().updateMethodRecipe('japanese-iced-v60', {
+        ...icedRecipe,
+        dose_g: 15.5,
+        ratio: 16.7,
+        pretty_numbers: true,
+      });
+    }
+    renderBrewRoutes('/brew/japanese-iced-v60');
+    const icedParams = screen.getByRole('region', { name: 'Recipe parameters' });
+    // 15.5 * 16.7 = 258.85 -> 63% hot = 163.0755 -> round5 = 165g hot, 96g server ice -> 261g total
+    expect(within(icedParams).getByRole('button', { name: /Dose/i })).toHaveTextContent('261g total');
+    expect(screen.getByText('165g hot water')).toBeInTheDocument();
+    expect(screen.getByText('96g server ice')).toBeInTheDocument();
+  });
+
+  test('Espresso cheatsheet and Pre-infusion adjuster render d suffix in Bahasa Indonesia mode', () => {
+    useDialedStore.getState().updatePreferences({ language: 'id' });
+    renderBrewRoutes('/brew/espresso');
+
+    expect(screen.getByText('25–32d')).toBeInTheDocument();
+    expect(screen.getByText('6d')).toBeInTheDocument();
+
+    const preInfChip = screen.getByRole('button', { name: /Pre-Inf: 6d/i });
+    fireEvent.click(preInfChip);
+    const dialog = screen.getByRole('dialog', { name: 'Atur Pre-infusion' });
+    expect(within(dialog).getByRole('button', { name: '4d' })).toBeInTheDocument();
+    expect(within(dialog).getByRole('button', { name: '10d' })).toBeInTheDocument();
+  });
 });

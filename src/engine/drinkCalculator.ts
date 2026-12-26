@@ -447,12 +447,18 @@ export function calculateDrinkBuild(
     cumulativeG += amountG;
     return {
       id: layer.id,
-      label: lang === 'id' ? (LAYER_LABELS_ID[layer.label] ?? layer.label) : layer.label,
+      label:
+        lang === 'id' && Object.hasOwn(LAYER_LABELS_ID, layer.label)
+          ? LAYER_LABELS_ID[layer.label]
+          : layer.label,
       ingredient: layer.ingredient,
       amountG,
       cumulativeG,
       proportion: totalVolumeMl > 0 ? amountG / totalVolumeMl : 0,
-      note: lang === 'id' ? (LAYER_NOTES_ID[layer.note] ?? layer.note) : layer.note,
+      note:
+        lang === 'id' && Object.hasOwn(LAYER_NOTES_ID, layer.note)
+          ? LAYER_NOTES_ID[layer.note]
+          : layer.note,
     };
   });
 

@@ -77,6 +77,7 @@ describe('Dialed AppFlows integration (Task 10)', () => {
     useDialedStore.getState().hydrateFromStorage();
     mockMatchMedia();
     document.documentElement.dataset.theme = 'light';
+    document.documentElement.lang = 'en';
   });
 
   afterEach(() => {
@@ -438,6 +439,7 @@ describe('Dialed AppFlows integration (Task 10)', () => {
     fireEvent.click(screen.getByRole('button', { name: /Open settings/i }));
     const settingsDialog = screen.getByRole('dialog', { name: 'Settings' });
     fireEvent.click(within(settingsDialog).getByRole('tab', { name: 'ID' }));
+    expect(document.documentElement.lang).toBe('id');
 
     const idSettingsDialog = screen.getByRole('dialog', { name: 'Pengaturan' });
     expect(idSettingsDialog).toHaveTextContent('Referensi kalibrasi perkiraan');
@@ -618,6 +620,7 @@ describe('Dialed AppFlows integration (Task 10)', () => {
     fireEvent.click(screen.getByRole('button', { name: /Open settings/i }));
     const settingsDialog = screen.getByRole('dialog', { name: 'Settings' });
     fireEvent.click(within(settingsDialog).getByRole('tab', { name: 'ID' }));
+    expect(document.documentElement.lang).toBe('id');
 
     const idSettings = screen.getByRole('dialog', { name: 'Pengaturan' });
     fireEvent.click(within(idSettings).getByRole('button', { name: /Umum \(µm saja\)/i }));

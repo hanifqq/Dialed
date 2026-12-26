@@ -98,7 +98,7 @@ const PRESET_TEXT: Record<string, { en: string; id: string }> = {
 };
 
 export function getPresetText(key: string, lang: Language = 'en'): string {
-  const entry = PRESET_TEXT[key];
+  const entry = Object.hasOwn(PRESET_TEXT, key) ? PRESET_TEXT[key] : undefined;
   if (!entry) return key;
   return entry[lang] ?? entry.en;
 }

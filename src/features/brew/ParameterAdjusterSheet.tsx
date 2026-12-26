@@ -7,7 +7,7 @@ import {
   micronsToSetting,
   stepSettingByClicks,
 } from '../../engine/grinderEngine';
-import type { EspressoRecipeConfig, GrinderId, RecipeConfig } from '../../engine/types';
+import type { EspressoRecipeConfig, GrinderId, Language, RecipeConfig } from '../../engine/types';
 import type { TranslationKey } from '../../i18n/en';
 import { useTranslation } from '../../i18n/useTranslation';
 
@@ -78,6 +78,7 @@ function buildSpec(
   tempUnit: 'C' | 'F',
   onChange: (nextRecipe: RecipeConfig) => void,
   t: (key: TranslationKey, vars?: Record<string, string | number>) => string,
+  lang: Language,
 ): NumericAdjusterSpec {
   const isEspresso = recipe.category === 'espresso';
 
@@ -137,11 +138,12 @@ function buildSpec(
     const espressoRecipe = recipe as EspressoRecipeConfig;
     const bounds = PARAMETER_BOUNDS.espresso.pre_infusion_s;
     const current = espressoRecipe.pre_infusion_s;
+    const secSuffix = lang === 'id' ? 'd' : 's';
     const update = (next: number) =>
       onChange({ ...espressoRecipe, pre_infusion_s: clamp(Math.round(next), bounds.min, bounds.max) });
 
     return {
-      primaryDisplay: current === 0 ? t('cheatsheet.offWithZero') : `${current}s`,
+      primaryDisplay: current === 0 ? t('cheatsheet.offWithZero') : `${current}${secSuffix}`,
       detailLine: t('adjuster.preInfusionDesc'),
       sliderLabel: t('adjuster.preInfusionSliderLabel'),
       min: bounds.min,
@@ -158,7 +160,7 @@ function buildSpec(
       onSliderChange: update,
       presets: [0, 4, 6, 8, 10].map((val) => ({
         key: val,
-        label: val === 0 ? t('cheatsheet.offWithZero') : `${val}s`,
+        label: val === 0 ? t('cheatsheet.offWithZero') : `${val}${secSuffix}`,
         active: current === val,
         onSelect: () => update(val),
       })),
@@ -289,9 +291,9 @@ export function ParameterAdjusterSheet({
   onClose,
 }: ParameterAdjusterSheetProps) {
   const sliderId = useId();
-  const { t } = useTranslation();
+  const { lang, t } = useTranslation();
   const activeParam = param ?? 'dose_g';
-  const spec = param ? buildSpec(param, recipe, grinderId, tempUnit, onChange, t) : null;
+  const spec = param ? buildSpec(param, recipe, grinderId, tempUnit, onChange, t, lang) : null;
 
   return (
     <GlassSheet

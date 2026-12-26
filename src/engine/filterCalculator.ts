@@ -146,7 +146,9 @@ const DEFAULT_TEMPLATE_NOTES_ID: Record<string, string> = {
 
 function translateDefaultTemplateNote(note: string, lang: Language): string {
   if (lang !== 'id') return note;
-  return DEFAULT_TEMPLATE_NOTES_ID[note] ?? note;
+  return Object.hasOwn(DEFAULT_TEMPLATE_NOTES_ID, note)
+    ? DEFAULT_TEMPLATE_NOTES_ID[note]
+    : note;
 }
 
 function shiftNoteTimestamps(note: string, shiftS: number, minTimestampS: number): string {
@@ -169,12 +171,13 @@ export function calculateFilterBrew(
   recipe: FilterRecipeConfig,
   lang: Language = 'en',
 ): FilterBrewPlan {
-  const totalLiquidG = recipe.dose_g * recipe.ratio;
+  const rawTotalLiquidG = recipe.dose_g * recipe.ratio;
+  const totalLiquidG = Math.round(rawTotalLiquidG * 10) / 10;
   const isIced = Boolean(recipe.ice_config);
   const rawHotWater = recipe.ice_config
-    ? totalLiquidG * (recipe.ice_config.hot_water_pct / 100)
-    : totalLiquidG;
-  const serverIceG = recipe.ice_config ? Math.round(totalLiquidG - rawHotWater) : 0;
+    ? rawTotalLiquidG * (recipe.ice_config.hot_water_pct / 100)
+    : rawTotalLiquidG;
+  const serverIceG = recipe.ice_config ? Math.round(rawTotalLiquidG - rawHotWater) : 0;
   // Serving ice sits in the drinking glass and stays outside the brew ratio math.
   const servingIceG = recipe.ice_config ? recipe.ice_config.serving_ice_g : 0;
 

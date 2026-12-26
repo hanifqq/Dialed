@@ -255,4 +255,32 @@ describe('calculateFilterBrew', () => {
     expect(icedId.steps[0].note).toBe('Tuang spiral, swirl 3x.');
     expect(icedId.steps[2].note).toBe('Tuang perlahan dari tengah ke tepi, swirl 1x di 1:50.');
   });
+
+  it('rounds totalLiquidG to 1 decimal place without IEEE-754 float artifacts', () => {
+    const r1 = getDefaultMethodRecipe('hot-v60');
+    r1.dose_g = 15.5;
+    r1.ratio = 16.7;
+    const plan1 = calculateFilterBrew(r1);
+    expect(plan1.totalLiquidG).toBe(258.8);
+
+    const r2 = getDefaultMethodRecipe('hot-v60');
+    r2.dose_g = 18.5;
+    r2.ratio = 15.4;
+    const plan2 = calculateFilterBrew(r2);
+    expect(plan2.totalLiquidG).toBe(284.9);
+  });
+
+  it('guards prototype keys like noteKey: "toString" when bloom_duration_s is non-default', () => {
+    const recipe = getDefaultMethodRecipe('hot-v60');
+    recipe.bloom_duration_s = 60;
+    recipe.custom_pour_schedule = [
+      { labelKey: 'step.bloom', start_s: 0, end_s: 45, water_pct: 20, noteKey: 'toString', technique: 'bloom' },
+      { labelKey: 'step.steadyPour', start_s: 45, end_s: 120, water_pct: 80, noteKey: 'constructor', technique: 'spiral' },
+    ];
+
+    const plan = calculateFilterBrew(recipe, 'id');
+    expect(plan.steps).toHaveLength(2);
+    expect(plan.steps[0].note).toBe('toString');
+    expect(plan.steps[1].note).toBe('constructor');
+  });
 });

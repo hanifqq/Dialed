@@ -289,7 +289,9 @@ export function RecipeCheatsheetPage({ onOpenTroubleshoot }: RecipeCheatsheetPag
             </div>
             <div className="tabular-nums mt-0.5 text-[11px] text-[var(--ink-secondary)]">
               {filterPlan
-                ? t('cheatsheet.totalSuffix', { grams: filterPlan.totalLiquidG })
+                ? t('cheatsheet.totalSuffix', {
+                    grams: filterPlan.hotWaterG + filterPlan.serverIceG,
+                  })
                 : t('cheatsheet.yieldSuffix', { grams: espressoCalc?.targetYieldG ?? 0 })}
             </div>
           </GlassCard>
@@ -602,7 +604,7 @@ export function RecipeCheatsheetPage({ onOpenTroubleshoot }: RecipeCheatsheetPag
                       value:
                         espressoRecipe.pre_infusion_s === 0
                           ? t('cheatsheet.off')
-                          : `${espressoRecipe.pre_infusion_s}s`,
+                          : `${espressoRecipe.pre_infusion_s}${lang === 'id' ? 'd' : 's'}`,
                     })}
                   </span>
                 </button>
@@ -629,7 +631,8 @@ export function RecipeCheatsheetPage({ onOpenTroubleshoot }: RecipeCheatsheetPag
                     {t('cheatsheet.targetWindow')}
                   </div>
                   <div className="tabular-nums mt-0.5 text-2xl font-semibold">
-                    {espressoCalc.targetWindowMinS}–{espressoCalc.targetWindowMaxS}s
+                    {espressoCalc.targetWindowMinS}–{espressoCalc.targetWindowMaxS}
+                    {lang === 'id' ? 'd' : 's'}
                   </div>
                 </div>
                 <div>
@@ -647,7 +650,7 @@ export function RecipeCheatsheetPage({ onOpenTroubleshoot }: RecipeCheatsheetPag
                   <div className="tabular-nums mt-0.5 text-sm font-semibold">
                     {espressoCalc.preInfusionS === 0
                       ? t('cheatsheet.offWithZero')
-                      : `${espressoCalc.preInfusionS}s`}
+                      : `${espressoCalc.preInfusionS}${lang === 'id' ? 'd' : 's'}`}
                   </div>
                 </div>
               </div>

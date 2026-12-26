@@ -13,6 +13,7 @@ import {
   TroubleshootSheet,
   type TroubleshootTarget,
 } from './features/troubleshoot/TroubleshootSheet';
+import { resolveInitialLanguage } from './i18n/language';
 import { useDialedStore } from './store/useDialedStore';
 
 function AppContent() {
@@ -117,6 +118,11 @@ function AppContent() {
 
 export default function App() {
   const theme = useDialedStore((s) => s.preferences.theme);
+  const language = useDialedStore((s) => s.preferences.language);
+
+  useEffect(() => {
+    document.documentElement.lang = resolveInitialLanguage(language);
+  }, [language]);
 
   useEffect(() => {
     const root = document.documentElement;

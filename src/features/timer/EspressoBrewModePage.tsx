@@ -17,6 +17,7 @@ import {
   getScaDescriptorById,
   getScaFamilyById,
 } from '../../engine/scaFlavorWheel';
+import type { Language } from '../../engine/types';
 import { useAudioCues } from '../../hooks/useAudioCues';
 import { type TimerCue, useBrewTimer } from '../../hooks/useBrewTimer';
 import { useReducedMotion } from '../../hooks/useReducedMotion';
@@ -33,10 +34,10 @@ type ShotBadgeStatus = 'fast' | 'in_window' | 'slow';
 
 const RESTART_CONFIRM_THRESHOLD_MS = 10000;
 
-function formatStopwatch(ms: number): string {
+function formatStopwatch(ms: number, lang: Language = 'en'): string {
   const safeSeconds = Math.max(0, ms) / 1000;
   const formatted = safeSeconds.toFixed(1).padStart(4, '0');
-  return `${formatted}s`;
+  return `${formatted}${lang === 'id' ? 'd' : 's'}`;
 }
 
 function evaluateShotStatus(recordedS: number, minS: number, maxS: number): ShotBadgeStatus {
@@ -259,7 +260,8 @@ export function EspressoBrewModePage({ onOpenTroubleshoot }: EspressoBrewModePag
                     {t('cheatsheet.targetWindow')}
                   </div>
                   <div className="tabular-nums mt-0.5 text-3xl font-semibold text-[var(--accent)]">
-                    {shotCalc.targetWindowMinS}–{shotCalc.targetWindowMaxS}s
+                    {shotCalc.targetWindowMinS}–{shotCalc.targetWindowMaxS}
+                    {lang === 'id' ? 'd' : 's'}
                   </div>
                 </div>
                 <div>
@@ -293,7 +295,7 @@ export function EspressoBrewModePage({ onOpenTroubleshoot }: EspressoBrewModePag
                 <span className="tabular-nums font-medium text-white">
                   {shotCalc.preInfusionS === 0
                     ? t('cheatsheet.offWithZero')
-                    : `${shotCalc.preInfusionS}s`}
+                    : `${shotCalc.preInfusionS}${lang === 'id' ? 'd' : 's'}`}
                 </span>
               </div>
             </GlassCard>
@@ -338,7 +340,7 @@ export function EspressoBrewModePage({ onOpenTroubleshoot }: EspressoBrewModePag
                   </span>
 
                   <div className="tabular-nums mt-3 text-6xl font-semibold tracking-tight text-white">
-                    {formatStopwatch(timer.elapsedMs)}
+                    {formatStopwatch(timer.elapsedMs, lang)}
                   </div>
 
                   <div className="tabular-nums mt-3 flex flex-wrap items-center justify-center gap-x-3 gap-y-1 text-xs text-[var(--ink-secondary)]">
@@ -347,7 +349,8 @@ export function EspressoBrewModePage({ onOpenTroubleshoot }: EspressoBrewModePag
                     </span>
                     <span>·</span>
                     <span>
-                      {shotCalc.targetWindowMinS}–{shotCalc.targetWindowMaxS}s
+                      {shotCalc.targetWindowMinS}–{shotCalc.targetWindowMaxS}
+                      {lang === 'id' ? 'd' : 's'}
                     </span>
                     <span>·</span>
                     <span>
@@ -467,7 +470,7 @@ export function EspressoBrewModePage({ onOpenTroubleshoot }: EspressoBrewModePag
                         {t('brewMode.recordedShotTime')}
                       </div>
                       <div className="tabular-nums mt-1 text-4xl font-semibold text-white">
-                        {formatStopwatch(effectiveRecordedS * 1000)}
+                        {formatStopwatch(effectiveRecordedS * 1000, lang)}
                       </div>
                     </div>
                     <span
@@ -500,7 +503,8 @@ export function EspressoBrewModePage({ onOpenTroubleshoot }: EspressoBrewModePag
                         {t('cheatsheet.targetWindow')}
                       </div>
                       <div className="tabular-nums mt-0.5 text-base font-semibold text-white">
-                        {summaryWindowMinS}–{summaryWindowMaxS}s
+                        {summaryWindowMinS}–{summaryWindowMaxS}
+                        {lang === 'id' ? 'd' : 's'}
                       </div>
                     </div>
                     <div>
